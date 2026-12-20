@@ -8,7 +8,7 @@
 // - Menunggu port lama benar-benar bebas sebelum spawn, dan membunuh proses yang memegang port
 //   lewat PID file / scan /proc bila PID file hilang (mis. deploy sebelumnya crash).
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,7 +85,8 @@ function pidsOnPort(port) {
       try { fds = readdirSync(fdDir); } catch { continue; }
       for (const fd of fds) {
         try {
-          const link = readFileSync(`${fdDir}/${fd}`, 'utf8');
+          // readlink, bukan readFile: fd berupa pipe/socket; readFile akan menggantung.
+          const link = readlinkSync(`${fdDir}/${fd}`);
           const m = link.match(/socket:\[(\d+)\]/);
           if (m && inodes.has(m[1])) { out.push(Number(entry)); break; }
         } catch { /* proses hilang */ }
