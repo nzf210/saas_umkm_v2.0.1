@@ -7,11 +7,14 @@ const js = (name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
 
 const task = { id: 1, key: 'UMKM-999', title: 'T', type: 'feature', priority: 3, status: 'in_progress' };
 const refs = { 'Siapkan Perintah': { task, key: task.key } };
-const run = (name, input, extraRefs = {}) =>
-  new Function('$input', '$', js(name))(
+// Susun Hasil membaca $('Jalankan Opencode'), bukan $input. Untuk node lain $input tetap dipakai.
+const run = (name, input, extraRefs = {}) => {
+  const refsAll = { 'Jalankan Opencode': input, ...refs, ...extraRefs };
+  return new Function('$input', '$', js(name))(
     { first: () => ({ json: input }), all: () => [{ json: input }] },
-    (n) => ({ first: () => ({ json: { ...refs, ...extraRefs }[n] || {} }) }),
+    (n) => ({ first: () => ({ json: refsAll[n] || {} }) }),
   );
+};
 
 // Gate: implementasi sukses + test lulus + deploy sehat -> done, lanjut.
 const deployed = { 'Deploy App': { exitCode: 0, stdout: '{"ok":true}' } };

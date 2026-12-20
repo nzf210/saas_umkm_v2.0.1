@@ -53,7 +53,9 @@ return [{ json: { command: parts.join(' && '), task: task, key: task.key } }];
 `;
 
 const resultCode = `
-const run = $input.first().json || {};
+// Baca output node secara eksplisit: $input adalah hasil Deploy App (node terakhir),
+// bukan output opencode. Tanpa ini RUNNER_BUSY/exit opencode tertutup hasil deploy.
+const run = $('Jalankan Opencode').first().json || {};
 const ctx = $('Siapkan Perintah').first().json;
 const task = ctx.task || {};
 const exitCode = Number(run.exitCode == null ? 1 : run.exitCode);
@@ -73,8 +75,9 @@ function clean(value) {
   return value;
 }
 
-// Exit 75 / pesan RUNNER_BUSY = lock runner sedang dipegang eksekusi lain; jangan ubah status task.
-if (exitCode === 75 || /RUNNER_BUSY/.test(stderr + '\\n' + stdout)) {
+// Exit 75 / pesan RUNNER_BUSY (di stderr atau di error.message) = lock runner sedang dipegang
+// eksekusi lain; jangan ubah status task.
+if (exitCode === 75 || /RUNNER_BUSY/.test(stderr + '\\n' + stdout + '\\n' + error)) {
   return [{ json: { label: 'skip', outcome: 'busy', nextAction: 'busy', body: clean({
     action: 'memory.save',
     project: 'saas-umkm',
