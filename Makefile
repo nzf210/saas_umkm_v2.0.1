@@ -1,4 +1,4 @@
-.PHONY: up down down-hard logs psql build-workflows import publish start resume test-api seed migrate pull test-app deploy check
+.PHONY: up down down-hard logs psql build-workflows import publish start resume test-api seed migrate pull test-app deploy check health verify
 
 # Podman-first. Untuk Docker: make up COMPOSE="docker compose" ENGINE=docker
 COMPOSE ?= podman-compose
@@ -63,8 +63,18 @@ test-api:
 deploy:
 	node tools/deploy-app.mjs
 
+# Healthcheck staging: proses hidup + DB tersambung (/api/v1/ready).
+health:
+	curl -fsS http://127.0.0.1:3000/api/v1/health
+	@echo
+	curl -fsS http://127.0.0.1:3000/api/v1/ready
+	@echo
+
 check:
 	node tools/check-02.mjs && node tools/check-06.mjs && node tools/check-07.mjs && node tools/check-08.mjs
+
+# Validasi lengkap sebelum review staging: workflow + unit test app + deploy + health.
+verify: check test-app deploy health
 
 test-app:
 	NODE_ENV=test npm install --include=dev --prefix app
