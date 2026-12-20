@@ -240,7 +240,7 @@ const nodes = [
         conditions: [
           {
             id: 'real-error',
-            leftValue: '={{ !/RUNNER_BUSY|runner masih berjalan/.test(String($(\'Analisis Error\').first().json.errorText || "")) }}',
+            leftValue: '={{ !/RUNNER_BUSY|runner masih berjalan/.test(String($(\'Analisis Error\').first().json.errorText || "")) && $(\'Analisis Error\').first().json.reason !== "rate_limit_sementara" }}',
             rightValue: '',
             operator: { type: 'boolean', operation: 'true', singleValue: true },
           },
