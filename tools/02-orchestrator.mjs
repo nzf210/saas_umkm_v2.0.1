@@ -51,6 +51,8 @@ const transient = /concurrency_limit|maksimal \\d+ stream|tunggu respons sebelum
 // Kuota/kredensial habis tetap harus berhenti (ditangani 08), jangan retry selamanya.
 const quota = /free_daily_cap_exceeded|budget exceeded|budget_exceeded|max budget|insufficient[_ ]?quota|exceeded your current quota|quota (habis|exceeded|terlampaui)|insufficient (balance|funds|credits?)|out of credits?|invalid[_ ]?api[_ ]?key|authentication_error|payment required|\\b(401|402)\\b/.test(text);
 
+// "reset after ..." = rate limit sementara dari provider, bukan kuota habis. Jangan hentikan otomasi;
+// tunggu lalu ulangi. Hanya 401/402/kredensial yang benar-benar tanpa reset yang dianggap kuota.
 if (!raw && quota && !transient) {
   throw new Error('Kuota/kredensial AI habis: ' + (err || raw).slice(0, 500));
 }
