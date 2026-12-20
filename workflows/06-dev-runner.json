@@ -1,0 +1,549 @@
+{
+  "name": "06 - Dev Runner (Opsional)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dev Runner (loop otonom)\nMenjalankan `opencode run` di repo untuk mengerjakan task yang sedang aktif,\nlalu menyimpan log dan memindahkan task ke `done`/`blocked`.\n\nDipicu otomatis oleh `02 - Dev Orchestrator` setelah plan tersimpan.\nSetelah selesai, node `Picu Orchestrator` memicu 02 lagi untuk task berikutnya\n(loop berjalan terus tanpa menunggu jadwal jam).\n\nLoop berhenti otomatis hanya bila:\n- tidak ada task terbuka (ditangani 02), atau\n- token/kuota habis (`free_daily_cap_exceeded`, 401/402, dsb): task dibiarkan\n  `in_progress`, workflow 02–06 di-unpublish (bot 07 tetap aktif), dan Telegram diberi peringatan.\nRate limit sementara dan error upstream 5xx tidak menghentikan loop:\ntask dibiarkan `in_progress` dan dicoba ulang otomatis.\nBila masih ada task terbuka tetapi tidak bisa diambil (mis. runner sibuk),\n02 menunggu 2 menit lalu mencoba lagi, tidak menghentikan loop.\n\nManual: webhook `POST /webhook/umkm/dev/run`.\n\n**Peringatan:** hanya untuk repo tepercaya; `opencode` persisten di volume n8n;\nrepo wajib writable oleh user container; tidak commit/push otomatis.",
+        "height": 380,
+        "width": 540,
+        "color": 3
+      },
+      "id": "ac1b5712-9eda-4257-93de-6b55b0757701",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7cb3794f-b76a-471f-bc90-499a44875dd7",
+      "name": "Jalankan Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "umkm/dev/run",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "92fa440d-8f2d-4f2a-b6e3-97a30a9e1ded",
+      "name": "Webhook Dev Run",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "0e985ab2-a68e-43c4-ad1d-9410aa237f2b"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"task.next\", project: \"saas-umkm\" }) }}",
+        "options": {}
+      },
+      "id": "a2f3eeb2-3c88-4a44-82b1-ec1523b3c384",
+      "name": "Ambil Task Berikutnya",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-task",
+              "leftValue": "={{ Boolean($json.task && $json.task.id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "328afe11-40e6-4f5f-a4df-a8da6187fd28",
+      "name": "Ada Task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        540,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst task = $input.first().json.task;\nif (!task || !task.id) {\n  return [{ json: { skip: true, command: 'true', task: null } }];\n}\n\nconst lines = [];\nlines.push('# Task ' + task.key + ': ' + task.title);\nlines.push('');\nlines.push('- Tipe: ' + task.type);\nlines.push('- Prioritas: ' + task.priority);\nlines.push('- Status: ' + task.status);\nif (task.phase_title) lines.push('- Fase: ' + task.phase_seq + ' — ' + task.phase_title);\nlines.push('');\nlines.push('## Deskripsi');\nlines.push(task.description || '(tidak ada deskripsi)');\nlines.push('');\nlines.push('## Acceptance Criteria');\nconst criteria = task.acceptance_criteria || [];\nif (criteria.length === 0) lines.push('- (tidak ada)');\nfor (const item of criteria) lines.push('- ' + item);\nconst reuse = task.result && task.result.outcome && task.result.gate_attempts != null;\nif (reuse) {\n  lines.push('- Catatan: task ini sudah pernah dicoba (' + task.result.outcome + ', gate exit ' + task.result.gate_exit_code + '). Perbaiki penyebabnya, jangan ulangi dari nol.');\n  if (task.result.error) lines.push('- Error terakhir: ' + String(task.result.error).slice(0, 400));\n  if (task.result.gate_output_tail) lines.push('- Output gate terakhir (tail):\\n' + String(task.result.gate_output_tail).slice(-1200));\n}\nlines.push('');\nlines.push('## Instruksi');\nlines.push('- Implementasikan perubahan seminimal mungkin namun lengkap.');\nlines.push('- Jalankan lint dan test yang relevan.');\nlines.push('- Jangan commit atau push; biarkan perubahan untuk direview.');\nlines.push('- Jangan pernah menurunkan standar test/assert agar lulus: perbaiki kode produksi, bukan test.');\nlines.push('- Jalankan npm test di app/ sebelum selesai; semua test harus lulus.');\nlines.push('- Laporkan file yang diubah dan hasil test.');\n\nconst markdown = lines.join('\\n');\nconst encoded = Buffer.from(markdown, 'utf8').toString('base64');\n\nconst parts = [\n  'cd \"$UMKM_REPO_DIR\"',\n  'mkdir -p .n8n',\n  'exec 9>.n8n/runner.lock',\n  'if ! flock -n 9; then echo \"RUNNER_BUSY: Dev Runner lain masih berjalan.\" >&2; exit 75; fi',\n  \"printf '%s' '\" + encoded + \"' | base64 -d > .n8n/current-task.md\",\n  'export OPENCODE_CONFIG=\"${UMKM_OPENCODE_CONFIG:-/home/node/.n8n/opencode/opencode.json}\"',\n  'timeout 900 \"${UMKM_OPENCODE_BIN:-/home/node/.n8n/opencode/bin/opencode}\" run --auto --agent build --model \"${UMKM_OPENCODE_MODEL:-9router/scratch/glm-5.3}\" --dir \"$UMKM_REPO_DIR\" \"Implementasikan task pada file .n8n/current-task.md. Ikuti acceptance criteria, jalankan test, dan ringkas perubahan.\" < /dev/null'\n];\n\nreturn [{ json: { command: parts.join(' && '), task: task, key: task.key } }];\n"
+      },
+      "id": "e7a9e824-9074-4738-bef4-973ad40e6c5a",
+      "name": "Siapkan Perintah",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.command }}",
+        "executeOnce": true
+      },
+      "id": "14a4067a-003f-443a-a0fc-6051d6e9775c",
+      "name": "Jalankan Opencode",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        240
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "onError continue agar kegagalan CLI tetap tercatat sebagai task blocked + log."
+    },
+    {
+      "parameters": {
+        "command": "cd \"$UMKM_REPO_DIR/app\" && timeout 600 node --test server.test.js",
+        "executeOnce": true
+      },
+      "id": "4d848da4-abb6-42e4-9a82-ccf62bc329fd",
+      "name": "Jalankan Test",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Gate verifikasi: test app harus lulus sebelum task masuk done."
+    },
+    {
+      "parameters": {
+        "command": "cd \"$UMKM_REPO_DIR\" && timeout 120 node tools/deploy-app.mjs",
+        "executeOnce": true
+      },
+      "id": "8c45a507-ec1d-41a7-bcf7-d0dd5eb53392",
+      "name": "Deploy App",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Gate deploy: app dijalankan ulang + healthcheck /api/v1/ready (DB siap, pid cocok)."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst run = $input.first().json || {};\nconst ctx = $('Siapkan Perintah').first().json;\nconst task = ctx.task || {};\nconst exitCode = Number(run.exitCode == null ? 1 : run.exitCode);\nconst stdout = String(run.stdout || '').slice(-4000);\nconst stderr = String(run.stderr || '').slice(-2000);\nlet error = run.error ? String(run.error.message || run.error) : '';\n\nconst NUL = String.fromCharCode(0);\nfunction clean(value) {\n  if (typeof value === 'string') return value.split(NUL).join('');\n  if (Array.isArray(value)) return value.map(clean);\n  if (value && typeof value === 'object') {\n    const out = {};\n    for (const key of Object.keys(value)) out[key] = clean(value[key]);\n    return out;\n  }\n  return value;\n}\n\n// Exit 75 / pesan RUNNER_BUSY = lock runner sedang dipegang eksekusi lain; jangan ubah status task.\nif (exitCode === 75 || /RUNNER_BUSY/.test(stderr + '\\n' + stdout)) {\n  return [{ json: { label: 'skip', outcome: 'busy', nextAction: 'busy', body: clean({\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'log',\n    title: 'Dev run ' + task.key + ' dilewati (runner masih sibuk)',\n    content: 'Dev Runner lain masih berjalan (lock .n8n/runner.lock). Task tidak diubah.\\n\\nSTDOUT:\\n' + stdout + '\\n\\nSTDERR:\\n' + stderr,\n    tags: ['dev-run', 'skipped'],\n    task_key: task.key,\n    source: 'n8n:dev-runner'\n  }) } }];\n}\n\nif (exitCode === 0 && !error && !stdout.trim() && !stderr.trim()) {\n  error = 'Runner selesai tanpa output; kemungkinan proses terhenti sebelum memulai.';\n}\n\n// Deteksi kuota/transien hanya saat run GAGAL; stdout/stderr run sukses bisa berisi\n// konten repo (mis. output validator \"kuota segmen\") yang tidak boleh memicu stop.\nlet quota = false;\nlet transient = false;\nif (exitCode !== 0 || error) {\n  const fullText = [stdout, stderr, error, JSON.stringify(run.error || '')].join('\\n');\n  const lower = fullText.toLowerCase();\n  transient = /concurrency_limit|maksimal \\d+ stream|tunggu respons sebelumnya|reset (after|in) (?:\\d+\\s*[smhd]\\s*)+|upstream did not send response headers|service unavailable|bad gateway|gateway timeout|econnreset|etimedout|socket hang up|eai_again|enotfound|\\b(429|500|502|503|504)\\b/i.test(lower);\n  const quotaPatterns = [\n    /free_daily_cap_exceeded/,\n    /budget exceeded/,\n    /budget_exceeded/,\n    /max budget/,\n    /batas harian akun/,\n    /insufficient[_ ]?quota/,\n    /exceeded your current quota/,\n    /quota (habis|exceeded|terlampaui)/,\n    /insufficient (balance|funds|credits?)/,\n    /out of credits?/,\n    /invalid[_ ]?api[_ ]?key/,\n    /authentication_error/,\n    /payment required/,\n    /\\b(401|402)\\b/\n  ];\n  for (const pattern of quotaPatterns) {\n    if (pattern.test(lower)) { quota = true; break; }\n  }\n  if (transient && !quota) quota = false;\n}\n\nlet outcome = 'blocked';\nlet nextAction = 'continue';\nlet status = 'blocked';\nlet updateGate = null;\nif (quota) {\n  outcome = 'quota';\n  nextAction = 'stop_quota';\n  status = 'in_progress';\n} else if (transient) {\n  outcome = 'transient';\n  nextAction = 'continue';\n  status = 'in_progress';\n} else if (exitCode === 0 && !error) {\n  // Gate verifikasi: implementasi dianggap selesai hanya bila test app lulus DAN deploy sehat.\n  // Test + deploy/healthcheck lulus -> done agar loop berjalan sampai habis; review manusia di staging.\n  const testRun = $('Jalankan Test').first().json || {};\n  const testExit = Number(testRun.exitCode == null ? 1 : testRun.exitCode);\n  const testOut = String(testRun.stdout || '').slice(-2000);\n  if (testExit !== 0) {\n    outcome = 'test_failed';\n    nextAction = 'continue';\n    status = 'ready';\n    error = 'Test gagal (exit=' + testExit + '). Task dikembalikan ke ready untuk diperbaiki.';\n    updateGate = { gate: 'tests', gate_exit_code: testExit, gate_output_tail: testOut };\n  } else {\n    const deployRun = $('Deploy App').first().json || {};\n    const deployExit = Number(deployRun.exitCode == null ? 1 : deployRun.exitCode);\n    const deployOut = String(deployRun.stdout || deployRun.stderr || '').slice(-1500);\n    if (deployExit === 0) {\n      outcome = 'done';\n      nextAction = 'continue';\n      status = 'done';\n    } else {\n      outcome = 'deploy_failed';\n      nextAction = 'continue';\n      status = 'ready';\n      error = 'Deploy gagal (exit=' + deployExit + '). Task dikembalikan ke ready untuk diperbaiki.';\n    }\n    updateGate = { gate: 'deploy', gate_exit_code: deployExit, gate_output_tail: deployOut };\n  }\n  // Batasi retry otomatis: 3x gagal gate -> blocked agar tidak membakar kuota tanpa akhir.\n  // Counter diwarisi dari result task (dipertahankan 02 saat mulai) lalu dinaikkan tiap percobaan.\n  const prevAttempts = Number((task.result && task.result.gate_attempts) || 0);\n  updateGate.gate_attempts = prevAttempts + 1;\n  if (status === 'ready' && prevAttempts + 1 >= 3) {\n    status = 'blocked';\n    outcome = 'gate_blocked';\n    error = error + ' Sudah 3 percobaan; butuh perbaikan manual.';\n  }\n}\n\nconst logText = 'outcome=' + outcome\n  + '\\nexit=' + exitCode\n  + '\\n\\nSTDOUT:\\n' + stdout\n  + '\\n\\nSTDERR:\\n' + stderr\n  + (error ? '\\n\\nERROR:\\n' + error : '');\n\nconst updateBody = {\n  action: 'task.update',\n  project: 'saas-umkm',\n  key: task.key,\n  result: {\n    runner: 'opencode',\n    outcome: outcome,\n    exit_code: exitCode,\n    error: error,\n    stdout_tail: stdout,\n    stderr_tail: stderr,\n    finished_at: new Date().toISOString(),\n    ...(updateGate || {})\n  }\n};\n// Saat kuota habis / rate limit sementara, task tetap in_progress agar bisa dilanjutkan/diulang.\nif (outcome !== 'quota' && outcome !== 'transient') updateBody.status = status;\n\nreturn [\n  { json: { label: 'status', outcome: outcome, nextAction: nextAction, body: clean(updateBody) } },\n  { json: { label: 'log', outcome: outcome, nextAction: nextAction, body: clean({\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'log',\n    title: 'Dev run ' + task.key + ' (' + outcome + ')',\n    content: logText,\n    tags: ['dev-run'],\n    task_key: task.key,\n    source: 'n8n:dev-runner'\n  }) } }\n];\n"
+      },
+      "id": "89abcc55-ee5b-4288-936e-f0c1044a6788",
+      "name": "Susun Hasil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "3fb1f519-b78c-43a0-9df7-872751204dd6",
+      "name": "Tulis ke Memori",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst meta = $('Susun Hasil').first().json || {};\nconst results = $input.all().map(function (item) { return item.json || {}; });\nconst ok = results.filter(function (row) { return row.ok === true; }).length;\nconst ctx = $('Siapkan Perintah').first().json;\nconst task = ctx.task || {};\nconst outcome = meta.outcome || 'unknown';\nconst nextAction = meta.nextAction || 'busy';\nlet message;\n\nif (outcome === 'quota') {\n  message = '⛔ Token/kuota habis saat mengerjakan ' + task.key + '. Task dipertahankan in_progress. Otomasi 02–06 dihentikan otomatis (bot tetap aktif). Perbaiki kuota lalu kirim /resume.';\n} else if (outcome === 'transient') {\n  message = '⏳ Rate limit sementara saat mengerjakan ' + task.key + '. Task dipertahankan in_progress dan akan dicoba ulang otomatis.';\n} else if (outcome === 'busy') {\n  message = '⏭️ Dev run ' + task.key + ' dilewati karena runner lain masih sibuk.';\n} else if (outcome === 'done') {\n  message = '✅ Task ' + task.key + ' selesai dikerjakan dan test + deploy lulus (done). Melanjutkan task berikutnya otomatis.';\n} else if (outcome === 'test_failed') {\n  message = '🔁 Task ' + task.key + ' dikembalikan ke ready: test gagal setelah implementasi. Dikerjakan ulang otomatis.';\n} else if (outcome === 'deploy_failed') {\n  message = '🔁 Task ' + task.key + ' dikembalikan ke ready: deploy/healthcheck gagal. Dikerjakan ulang otomatis.';\n} else if (outcome === 'gate_blocked') {\n  message = '⛔ Task ' + task.key + ' blocked: gagal 3x berturut-turut di gate (test/deploy). Butuh perbaikan manual.';\n} else {\n  message = '⚠️ Task ' + task.key + ' gagal/blocked. Melanjutkan task berikutnya otomatis.';\n}\n\nreturn [{ json: {\n  ok: ok === results.length && results.length > 0,\n  task: ctx.task ? ctx.task.key : null,\n  writes_ok: ok,\n  writes_total: results.length,\n  outcome: outcome,\n  nextAction: nextAction,\n  message: message\n} }];\n"
+      },
+      "id": "9ff46fb9-fae9-43aa-8a0c-db40ef27a38e",
+      "name": "Ringkasan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "012ae273-df6f-4e3a-8985-2b1c4981a3e8",
+      "name": "Notifikasi Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2100,
+        240
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "notes": "Notifikasi Telegram. Gagal kirim (mis. DNS EAI_AGAIN) tidak boleh menghentikan loop."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "continue-loop",
+              "leftValue": "={{ $('Ringkasan').first().json.nextAction === \"continue\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1616c2af-40ea-4e46-903c-bd712fa60beb",
+      "name": "Lanjut?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_ORCHESTRATE_URL || \"http://localhost:5678/webhook/umkm/orchestrate\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "215338a4-dd00-44cc-bce8-8b0eb0ec26f7",
+      "name": "Picu Orchestrator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        180
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Mulai siklus berikutnya secara async (02 memakai responseMode onReceived)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "stop-quota",
+              "leftValue": "={{ $('Ringkasan').first().json.nextAction === \"stop_quota\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4dff1423-e447-4dfa-8ec9-a6291966e4b9",
+      "name": "Stop Kuota?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2620,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "command": "for id in Ne2mN5r9BqoqOFPz jhzg2tTxvunu1NSJ uPEvhn8MivTTXQ7u FlR50KDO97aK7yXp vscFAQhZbFSiUEde; do timeout 60 n8n unpublish:workflow --id=$id 2>&1 || exit 1; done",
+        "executeOnce": true
+      },
+      "id": "22ed1d0d-b32a-4eda-96bb-52cbd9cf6612",
+      "name": "Hentikan Otomasi",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Hentikan otomasi 02–06 saat token/kuota habis; bot 07 tetap aktif."
+    },
+    {
+      "parameters": {},
+      "id": "a277bc18-f878-4a34-a2e1-a652088b35d6",
+      "name": "Selesai",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9c1165e5-5e5f-4418-8c0e-470a608f0998",
+      "name": "Tidak Ada Task",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        800,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Jalankan Manual": {
+      "main": [
+        [
+          {
+            "node": "Ambil Task Berikutnya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Dev Run": {
+      "main": [
+        [
+          {
+            "node": "Ambil Task Berikutnya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil Task Berikutnya": {
+      "main": [
+        [
+          {
+            "node": "Ada Task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ada Task?": {
+      "main": [
+        [
+          {
+            "node": "Siapkan Perintah",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tidak Ada Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siapkan Perintah": {
+      "main": [
+        [
+          {
+            "node": "Jalankan Opencode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jalankan Opencode": {
+      "main": [
+        [
+          {
+            "node": "Jalankan Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jalankan Test": {
+      "main": [
+        [
+          {
+            "node": "Deploy App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deploy App": {
+      "main": [
+        [
+          {
+            "node": "Susun Hasil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Hasil": {
+      "main": [
+        [
+          {
+            "node": "Tulis ke Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tulis ke Memori": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ringkasan": {
+      "main": [
+        [
+          {
+            "node": "Notifikasi Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notifikasi Telegram": {
+      "main": [
+        [
+          {
+            "node": "Lanjut?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lanjut?": {
+      "main": [
+        [
+          {
+            "node": "Picu Orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop Kuota?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Kuota?": {
+      "main": [
+        [
+          {
+            "node": "Hentikan Otomasi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta",
+    "errorWorkflow": "QuotaStop0800001"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "vscFAQhZbFSiUEde"
+}

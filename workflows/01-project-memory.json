@@ -1,0 +1,160 @@
+{
+  "name": "01 - Project Memory API",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Project Memory API\nSatu pintu untuk roadmap, task, memori, dokumen, dan statistik proyek.\n\n**Setelah import:**\n1. Buat credential PostgreSQL (database `umkm`).\n2. Pilih credential di node **Postgres Memory**.\n3. Aktifkan workflow ini.\n4. Tes: `POST /webhook/umkm/api` dengan body `{\"action\":\"health\"}`.\n\nDaftar action ada di `docs/API.md`.",
+        "height": 300,
+        "width": 460,
+        "color": 4
+      },
+      "id": "e0ff09c9-7e56-469c-845f-23628bb337fe",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "umkm/api",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2d16f88e-5c72-4d0c-baf1-2da473fc4ded",
+      "name": "Memory API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "webhookId": "dfd54f33-fe8a-4863-b719-2c37b91165f7",
+      "notes": "Endpoint tunggal untuk semua aksi project memory."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst action = String(body.action || '').trim();\n\nconst actions = {\n  'memory.save': 'api_save_memory',\n  'memory.search': 'api_search_memory',\n  'task.next': 'api_next_task',\n  'task.create': 'api_create_task',\n  'task.update': 'api_update_task',\n  'task.list': 'api_list_tasks',\n  'phase.update': 'api_update_phase',\n  'roadmap.get': 'api_roadmap',\n  'doc.save': 'api_save_document',\n  'stats.get': 'api_stats',\n  'context.get': 'api_context',\n  'event.log': 'api_log_event',\n  'health': 'api_health'\n};\n\nconst fn = actions[action];\nif (!fn) {\n  throw new Error('Aksi tidak dikenal: \"' + action + '\". Pilihan: ' + Object.keys(actions).join(', '));\n}\n\nconst payload = Object.assign({}, body);\ndelete payload.action;\nif (!payload.project) payload.project = 'saas-umkm';\n\nconst NUL = String.fromCharCode(0);\nconst literal = JSON.stringify(payload)\n  .split(NUL).join('')\n  .replace(/'/g, \"''\");\n\nreturn [{ json: {\n  action: action,\n  query: 'select umkm.' + fn + \"('\" + literal + \"'::jsonb) as result;\"\n} }];\n"
+      },
+      "id": "4087bfea-ecef-4413-8252-f0c6ab230b12",
+      "name": "Route Aksi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.query }}",
+        "options": {}
+      },
+      "id": "8ba927c6-db18-45e5-b258-e88f62e0df51",
+      "name": "Postgres Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        520,
+        340
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "727fa48bb2db5c96",
+          "name": "UMKM Postgres"
+        }
+      },
+      "notes": "Credential: PostgreSQL database umkm. Query dibangun oleh node sebelumnya.",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all();\nconst first = rows.length ? rows[0].json : {};\nconst result = first.result !== undefined ? first.result : { ok: false, error: 'empty_result' };\nreturn [{ json: result }];\n"
+      },
+      "id": "d43b59af-b932-4b74-a4d3-550dd9e45db1",
+      "name": "Shape Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "7c09c921-5306-448c-b7c5-660f31db40aa",
+      "name": "Balas JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Memory API": {
+      "main": [
+        [
+          {
+            "node": "Route Aksi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Aksi": {
+      "main": [
+        [
+          {
+            "node": "Postgres Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Memory": {
+      "main": [
+        [
+          {
+            "node": "Shape Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Response": {
+      "main": [
+        [
+          {
+            "node": "Balas JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "tbPzs0nr4bwsLzW5"
+}

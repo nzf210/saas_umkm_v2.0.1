@@ -1,0 +1,408 @@
+{
+  "name": "08 - Quota Auto-stop",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Quota Auto-stop (08)\nError Trigger menerima semua error dari workflow yang memasang\n`settings.errorWorkflow = QuotaStop0800001` (01–07).\n\nBila error menandakan token/kuota habis (401/402, insufficient_quota,\ncredit/billing, invalid API key):\n1. Catat event `automation.stopped` ke Project Memory.\n2. Kirim peringatan ke Telegram.\n3. Unpublish workflow 02-06 (01 Memory API, 07 bot, 08 handler tetap aktif).\n\n429 `concurrency_limit` (stream bersamaan) diabaikan karena sementara.\nWorkflow ini tidak memasang errorWorkflow ke dirinya sendiri (anti-loop).",
+        "height": 320,
+        "width": 520,
+        "color": 3
+      },
+      "id": "ba536059-6e25-41c7-b92f-43e5edefd178",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0ec3932a-927d-43b6-b41d-e57fc0fe1d52",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json || {};\nconst execution = data.execution || {};\nconst workflow = data.workflow || {};\nconst error = execution.error || {};\nconst parts = [error.message, error.description, error.code, error.httpCode, error.status];\nif (error.context) parts.push(JSON.stringify(error.context));\nif (error.cause) parts.push(String(error.cause.message || error.cause));\nconst text = parts.filter(function (v) { return v !== undefined && v !== null && v !== ''; }).join(' ');\nconst lower = text.toLowerCase();\n\n// 429 concurrency_limit dari 9router bersifat sementara (reset beberapa detik), bukan kuota habis.\nconst transient = /concurrency_limit|maksimal \\d+ stream|reset (after|in)\\s*(?:\\d+\\s*[smhd]\\s*)+|tunggu respons sebelumnya|upstream did not send response headers|\\b50[234]\\b|service unavailable|bad gateway|gateway timeout|econnreset|etimedout|socket hang up|eai_again|enotfound|dns server returned an error/i.test(text);\n\nconst quotaPatterns = [\n  /free_daily_cap_exceeded/,\n  /budget exceeded/,\n  /budget_exceeded/,\n  /max budget/,\n  /batas harian/,\n  /kuota harian/,\n  /daily (cap|limit)/,\n  /insufficient[_ ]?quota/,\n  /exceeded your current quota/,\n  /quota (habis|exceeded|terlampaui|limit)/,\n  /kuota/,\n  /credit (balance|habis|exceeded|limit)/,\n  /insufficient (balance|funds|credits?)/,\n  /out of credits?/,\n  /billing/,\n  /payment required/,\n  /invalid[_ ]?api[_ ]?key/,\n  /incorrect api key/,\n  /authentication_error/,\n  /unauthorized/,\n  /token (limit|quota|habis)/,\n  /usage limit/,\n  /limit reached/,\n  /daily limit|monthly limit/,\n  /\\b(401|402)\\b/\n];\n\nconst status = Number(error.httpCode || error.status || 0);\nlet matched = '';\nfor (const pattern of quotaPatterns) {\n  if (pattern.test(lower)) { matched = String(pattern); break; }\n}\nconst statusQuota = status === 401 || status === 402;\nconst quota = !transient && (statusQuota || Boolean(matched));\nconst reason = transient\n  ? 'rate_limit_sementara'\n  : (quota ? 'token_atau_kuota_habis' : 'error_lain');\n\nreturn [{ json: {\n  quota: quota,\n  reason: reason,\n  matched: matched,\n  workflowId: workflow.id || null,\n  workflowName: workflow.name || null,\n  executionId: execution.id || null,\n  failedNode: execution.lastNodeExecuted || null,\n  errorMessage: String(error.message || '').slice(0, 800),\n  errorText: text.slice(0, 1200)\n} }];\n"
+      },
+      "id": "8a5d9f90-b8f2-449a-b1ef-68a43d76bf2a",
+      "name": "Analisis Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "quota-exhausted",
+              "leftValue": "={{ $json.quota }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0a09dcf4-4c01-4511-911f-6530a480f6ab",
+      "name": "Kuota Habis?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        540,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"event.log\", project: \"saas-umkm\", type: \"automation.stopped\", payload: { reason: $json.reason, workflow_id: $json.workflowId, workflow_name: $json.workflowName, execution_id: $json.executionId, failed_node: $json.failedNode, error: $json.errorMessage } }) }}",
+        "options": {}
+      },
+      "id": "8ee08168-47f5-4621-841c-35d1cc500b4b",
+      "name": "Catat Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "==⛔ OTOMASI DIHENTIKAN: token/kuota habis.\n\nWorkflow: {{ $('Analisis Error').first().json.workflowName }} ({{ $('Analisis Error').first().json.workflowId }})\nNode: {{ $('Analisis Error').first().json.failedNode }}\nEksekusi: {{ $('Analisis Error').first().json.executionId }}\nAlasan: {{ $('Analisis Error').first().json.reason }}\nError: {{ $('Analisis Error').first().json.errorMessage }}\n\nOtomasi 02-06 dihentikan. Bot Telegram tetap aktif: perbaiki kuota lalu kirim /resume (atau make resume).",
+        "additionalFields": {}
+      },
+      "id": "c125d920-0a69-4df7-b7ad-60c674f7e5bf",
+      "name": "Peringatan Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1060,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Tetap lanjut ke penghentian walau notifikasi gagal."
+    },
+    {
+      "parameters": {
+        "command": "for id in Ne2mN5r9BqoqOFPz jhzg2tTxvunu1NSJ uPEvhn8MivTTXQ7u FlR50KDO97aK7yXp vscFAQhZbFSiUEde; do timeout 60 n8n unpublish:workflow --id=$id 2>&1 || exit 1; done",
+        "executeOnce": true
+      },
+      "id": "3af58692-6c4e-40fe-aa8c-d55baff42450",
+      "name": "Hentikan Semua Otomasi",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        220
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Mematikan workflow otomasi 02-06; 01, 07, dan 08 tetap aktif."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst run = $input.first().json || {};\nconst ctx = $('Analisis Error').first().json || {};\nconst exitCode = Number(run.exitCode == null ? 1 : run.exitCode);\nconst stopped = exitCode === 0;\nconst message = stopped\n  ? 'Otomasi 02-06 dihentikan karena token/kuota habis. Bot Telegram tetap aktif: perbaiki kuota lalu kirim /resume (atau make resume).'\n  : 'PERINGATAN: gagal menghentikan otomasi via CLI (exit=' + exitCode + '). Periksa manual!';\n\nreturn [{ json: {\n  stopped: stopped,\n  exit_code: exitCode,\n  workflow: ctx.workflowName,\n  failed_node: ctx.failedNode,\n  execution_id: ctx.executionId,\n  reason: ctx.reason,\n  stdout_tail: String(run.stdout || '').slice(-500),\n  stderr_tail: String(run.stderr || '').slice(-500),\n  message: message\n} }];\n"
+      },
+      "id": "669af555-2e7c-488c-b293-a7f723741b9a",
+      "name": "Ringkasan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "d6603561-5b3d-4897-9807-b361d512cd25",
+      "name": "Hasil Penghentian",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "e8955711-9f0a-45d5-8f04-3cfe4803ae6e",
+      "name": "Bukan Kuota",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "real-error",
+              "leftValue": "={{ !/RUNNER_BUSY|runner masih berjalan/.test(String($('Analisis Error').first().json.errorText || \"\")) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8413487c-8c9c-4d9c-8b2c-f9845ecb10bf",
+      "name": "Perlu Bug Task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst ctx = $('Analisis Error').first().json || {};\nconst source = String(ctx.workflowName || 'otomasi').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();\nconst title = 'Perbaiki error ' + (ctx.workflowName || 'otomasi') + (ctx.failedNode ? ' / ' + ctx.failedNode : '');\nconst lines = [];\nlines.push('Error otomatis dari workflow ' + (ctx.workflowName || '-') + ' (' + (ctx.workflowId || '-') + ').');\nlines.push('');\nlines.push('Node: ' + (ctx.failedNode || '-'));\nlines.push('Eksekusi: ' + (ctx.executionId || '-'));\nlines.push('Pesan error: ' + String(ctx.errorMessage || '').slice(0, 800));\nlines.push('');\nlines.push('Error lengkap:');\nlines.push(String(ctx.errorText || '').slice(0, 1200));\nlines.push('');\nlines.push('Langkah: reproduksi, cari akar masalah, perbaiki, jalankan test, pastikan gate test + deploy lulus.');\n\nreturn [{ json: {\n  body: {\n    action: 'task.create',\n    project: 'saas-umkm',\n    key: 'BUG-' + (source + '-' + String(ctx.failedNode || 'node').toLowerCase().replace(/[^a-z0-9]+/g, '-')).slice(0, 60).toUpperCase(),\n    title: title.slice(0, 200),\n    description: lines.join('\\n'),\n    type: 'bug',\n    priority: 2,\n    status: 'ready',\n    acceptance_criteria: [\n      'Error yang dilaporkan tidak muncul lagi pada eksekusi berikutnya',\n      'Test app lulus (node --test server.test.js)',\n      'Deploy + healthcheck lulus (node tools/deploy-app.mjs)'\n    ]\n  }\n} }];\n"
+      },
+      "id": "9a7ecf71-3585-4e4d-9473-6003dc01ff38",
+      "name": "Siapkan Task Bug",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "543c7c9b-3b26-41ab-a8bf-cf4937e9545d",
+      "name": "Simpan Task Bug",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "54ece988-2005-4787-bbc6-eb6f2b5d2965",
+      "name": "Bukan Kuota Selesai",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analisis Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analisis Error": {
+      "main": [
+        [
+          {
+            "node": "Kuota Habis?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuota Habis?": {
+      "main": [
+        [
+          {
+            "node": "Catat Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bukan Kuota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bukan Kuota": {
+      "main": [
+        [
+          {
+            "node": "Perlu Bug Task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perlu Bug Task?": {
+      "main": [
+        [
+          {
+            "node": "Siapkan Task Bug",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bukan Kuota Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siapkan Task Bug": {
+      "main": [
+        [
+          {
+            "node": "Simpan Task Bug",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan Task Bug": {
+      "main": [
+        [
+          {
+            "node": "Bukan Kuota Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catat Event": {
+      "main": [
+        [
+          {
+            "node": "Peringatan Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Peringatan Telegram": {
+      "main": [
+        [
+          {
+            "node": "Hentikan Semua Otomasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hentikan Semua Otomasi": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ringkasan": {
+      "main": [
+        [
+          {
+            "node": "Hasil Penghentian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "QuotaStop0800001"
+}

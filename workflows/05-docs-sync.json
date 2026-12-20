@@ -1,0 +1,182 @@
+{
+  "name": "05 - Docs Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Docs Sync\nMembaca `README.md` dan `docs/**/*.md` dari repo, lalu menyimpannya\nke Project Memory (tabel `umkm.documents`) agar bisa dicari AI.\n\n**Butuh:**\n- Env `UMKM_REPO_DIR` di container n8n (mis. `/workspace`).\n- Folder repo di-mount ke container.\n- Node Execute Command hanya jalan di self-hosted n8n.\n\nJadwal: setiap 1 jam pada menit 30 + manual.",
+        "height": 280,
+        "width": 460,
+        "color": 4
+      },
+      "id": "9328406f-442b-45be-810d-38fbbc5ea091",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "69302f0a-bb5d-471f-84e9-fe4bf8bd7aa6",
+      "name": "Jalankan Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "8f7c71d6-8475-4fc8-8113-c01bb4f221cf",
+      "name": "Jadwal 1 Jam",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd \"$UMKM_REPO_DIR\" 2>/dev/null || exit 0\nfor f in README.md $(find docs -type f -name \"*.md\" 2>/dev/null | sort); do\n  [ -f \"$f\" ] || continue\n  echo \"<<<FILE:$f>>>\"\n  cat \"$f\"\n  echo\ndone",
+        "executeOnce": true
+      },
+      "id": "9aeba880-94fc-4121-b6a9-ef016438128c",
+      "name": "Baca Dokumen Repo",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        280,
+        300
+      ],
+      "notes": "Membaca file Markdown. Pastikan UMKM_REPO_DIR menunjuk ke root repo.",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst stdout = String($input.first().json.stdout || '');\nconst parts = stdout.split('<<<FILE:');\nconst docs = [];\n\nfor (let index = 1; index < parts.length; index++) {\n  const part = parts[index];\n  const close = part.indexOf('>>>');\n  if (close < 0) continue;\n  const relativePath = part.slice(0, close).trim();\n  let content = part.slice(close + 3);\n  if (content.charAt(0) === '\\n') content = content.slice(1);\n  content = content.trim();\n  const firstLine = content.split('\\n')[0] || '';\n  const title = firstLine.indexOf('# ') === 0 ? firstLine.slice(2).trim() : relativePath;\n  docs.push({ path: relativePath, title: title, content: content });\n}\n\nconst NUL = String.fromCharCode(0);\nfunction clean(value) { return String(value).split(NUL).join(''); }\n\nconst items = docs.map(function (doc) {\n  return { json: { label: doc.path, body: {\n    action: 'doc.save',\n    project: 'saas-umkm',\n    path: clean(doc.path),\n    title: clean(doc.title),\n    content: clean(doc.content)\n  } } };\n});\n\nitems.push({ json: { label: 'event', body: {\n  action: 'event.log',\n  project: 'saas-umkm',\n  type: 'docs.synced',\n  payload: { count: docs.length }\n} } });\n\nreturn items;\n"
+      },
+      "id": "25805bf5-4c9e-4e40-bb82-488276e337a2",
+      "name": "Parse Dokumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "324bde32-c5fc-478f-abf8-e7a5905df721",
+      "name": "Simpan Dokumen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst results = $input.all().map(function (item) { return item.json || {}; });\nconst saved = results.filter(function (row) { return row.ok === true; }).length;\nreturn [{ json: {\n  ok: saved === results.length,\n  items_processed: results.length,\n  items_saved: saved,\n  docs_synced: Math.max(results.length - 1, 0),\n  message: 'Sinkronisasi dokumen ke Project Memory selesai.'\n} }];\n"
+      },
+      "id": "ff7479ac-fc34-413a-b615-2a24352f68f9",
+      "name": "Ringkasan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Jalankan Manual": {
+      "main": [
+        [
+          {
+            "node": "Baca Dokumen Repo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jadwal 1 Jam": {
+      "main": [
+        [
+          {
+            "node": "Baca Dokumen Repo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Dokumen Repo": {
+      "main": [
+        [
+          {
+            "node": "Parse Dokumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Dokumen": {
+      "main": [
+        [
+          {
+            "node": "Simpan Dokumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan Dokumen": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta",
+    "errorWorkflow": "QuotaStop0800001"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "FlR50KDO97aK7yXp"
+}

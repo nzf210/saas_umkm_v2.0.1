@@ -1,0 +1,77 @@
+name: saas-umkm-automation
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: umkm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: umkm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-umkm_dev_password}
+      POSTGRES_DB: umkm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # File .sql di folder ini dijalankan otomatis HANYA saat volume masih kosong.
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umkm -d umkm"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: umkm-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5678:5678"
+    environment:
+      # n8n memakai database yang sama dengan project memory,
+      # tetapi tabelnya berada di schema public sedangkan memori di schema umkm.
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: umkm
+      DB_POSTGRESDB_USER: umkm
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-umkm_dev_password}
+
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-ganti_dengan_openssl_rand_hex_32}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: Asia/Jakarta
+      TZ: Asia/Jakarta
+
+      # Agar expression $env.* bisa dipakai di workflow.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+
+      # Sejak n8n v2 node Execute Command dinonaktifkan secara default.
+      # Workflow Docs Sync & Dev Runner membutuhkannya. Hanya aktifkan di instance tepercaya.
+      NODES_EXCLUDE: "[]"
+
+      # Dipakai workflow Project Memory.
+      UMKM_MEMORY_URL: ${UMKM_MEMORY_URL:-http://localhost:5678/webhook/umkm/api}
+      UMKM_REPO_DIR: /workspace
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      # opencode untuk Dev Runner (persisten di volume n8n_data).
+      UMKM_OPENCODE_BIN: /home/node/.n8n/opencode/bin/opencode
+      UMKM_OPENCODE_CONFIG: /home/node/.n8n/opencode/opencode.json
+      UMKM_OPENCODE_MODEL: 9router/scratch/glm-5.3
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # Repo di-mount agar Docs Sync dan Dev Runner bisa membaca file.
+      - ./:/workspace
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pg_data:
+  n8n_data:

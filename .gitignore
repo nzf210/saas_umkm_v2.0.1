@@ -1,0 +1,33 @@
+# --- Rahasia / lingkungan lokal ---
+.env
+.env.*
+!.env.example
+
+# --- State runtime & artefak otomasi ---
+.n8n/
+.deploy/
+*.log
+*.pid
+*.lock
+logs/
+
+# --- Dependensi & build ---
+node_modules/
+dist/
+build/
+.next/
+coverage/
+.turbo/
+
+# --- macOS / editor / OS ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- File sementara ---
+tmp/
+*.tmp
+*.bak

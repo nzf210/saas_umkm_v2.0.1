@@ -1,0 +1,309 @@
+{
+  "name": "03 - Daily Standup",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Standup Per Jam\nSetiap 1 jam: ambil statistik 1 jam terakhir, minta AI menulis ringkasan,\nlalu simpan sebagai memori `standup` agar konteks proyek selalu segar.\n\nManual trigger tersedia untuk uji coba.\nNotifikasi Telegram aktif. Auto-stop via workflow 08 saat kuota habis.",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "835631df-1353-4e59-b614-aea014a0db4e",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bcc35edb-c816-4aec-b90a-72626546eea2",
+      "name": "Jalankan Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 10
+            }
+          ]
+        }
+      },
+      "id": "80668fd7-e544-4d29-8508-b3488b76a073",
+      "name": "Jadwal 1 Jam",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"stats.get\", project: \"saas-umkm\", window_hours: 1 }) }}",
+        "options": {}
+      },
+      "id": "dca7908b-0341-43d6-9f6f-39e6e30d1313",
+      "name": "Ambil Statistik",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst stats = $input.first().json || {};\nconst lines = [];\nlines.push('Tanggal: ' + new Date().toISOString().slice(0, 10));\nlines.push('Statistik proyek dalam 1 jam terakhir (JSON):');\nlines.push(JSON.stringify(stats));\nreturn [{ json: { prompt: lines.join('\\n'), stats: stats } }];\n"
+      },
+      "id": "0f866554-f868-4752-aa7d-4977c4592dd5",
+      "name": "Susun Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Buat ringkasan progres 1 jam terakhir dari data berikut:\n\n{{ $json.prompt }}\n\nFormat maksimal 12 baris. Jika sebuah bagian kosong, tulis \"Tidak ada\".",
+        "options": {
+          "systemMessage": "Kamu project manager teknik untuk SaaS UMKM.\nTulis ringkasan progres per jam dalam Bahasa Indonesia yang ringkas dan faktual.\nJangan mengarang angka atau task yang tidak ada di data.\nGunakan heading markdown: Selesai, Sedang dikerjakan, Blocker, Fokus berikutnya, Risiko."
+        }
+      },
+      "id": "3be237c8-fa02-4195-b96c-1d75bcb9d6a5",
+      "name": "AI Standup",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        800,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "model": {
+          "mode": "id",
+          "value": "scratch/glm-5.3"
+        },
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "d6b05cf5-6a68-4624-a0bc-874f55f38dcc",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        460
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "9routerLocal0001",
+          "name": "9Router Local"
+        }
+      },
+      "notes": "9router lokal (OpenAI-compatible)."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst out = $input.first().json || {};\nconst text = String(out.output || out.text || '').trim();\nconst stats = $('Ambil Statistik').first().json || {};\nconst date = new Date().toISOString().slice(0, 10);\nconst content = text || 'Standup tidak menghasilkan teks.';\n\nreturn [{ json: {\n  date: date,\n  content: content,\n  body: {\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'standup',\n    title: 'Standup ' + date,\n    content: content,\n    tags: ['standup'],\n    source: 'n8n:daily-standup',\n    metadata: {\n      window_hours: 1,\n      done: (stats.done_in_window || []).length,\n      in_progress: (stats.in_progress || []).length,\n      blocked: (stats.blocked || []).length\n    }\n  }\n} }];\n"
+      },
+      "id": "8a885334-95d2-46b0-8373-1abb57399514",
+      "name": "Siapkan Memori",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "40d65b61-870f-4ec8-a1e7-5e757680cbac",
+      "name": "Simpan Standup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst saved = $input.first().json || {};\nreturn [{ json: {\n  ok: saved.ok === true,\n  memory_id: saved.memory_id || null,\n  message: 'Ringkasan per jam tersimpan di memori proyek.'\n} }];\n"
+      },
+      "id": "c65c7959-56da-4b7c-a19d-3c6c8fe9451a",
+      "name": "Ringkasan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "9d13ec58-59a1-4799-bc13-d359acb61d29",
+      "name": "Notifikasi Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Notifikasi Telegram."
+    }
+  ],
+  "connections": {
+    "Jalankan Manual": {
+      "main": [
+        [
+          {
+            "node": "Ambil Statistik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jadwal 1 Jam": {
+      "main": [
+        [
+          {
+            "node": "Ambil Statistik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil Statistik": {
+      "main": [
+        [
+          {
+            "node": "Susun Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Standup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Standup",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Standup": {
+      "main": [
+        [
+          {
+            "node": "Siapkan Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siapkan Memori": {
+      "main": [
+        [
+          {
+            "node": "Simpan Standup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan Standup": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ringkasan": {
+      "main": [
+        [
+          {
+            "node": "Notifikasi Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta",
+    "errorWorkflow": "QuotaStop0800001"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "jhzg2tTxvunu1NSJ"
+}

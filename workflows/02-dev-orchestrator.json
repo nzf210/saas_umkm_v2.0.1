@@ -1,0 +1,787 @@
+{
+  "name": "02 - Dev Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dev Orchestrator (loop otonom)\nMengambil task berikutnya dari Project Memory, meminta AI membuat rencana,\nlalu menyimpan spec + memindahkan task ke `in_progress`,\ndan memicu `06 - Dev Runner` lewat webhook untuk mulai mengerjakan task.\n\n**Loop berjalan terus-menerus tanpa jeda jam:** setiap kali 06 selesai,\n06 memicu ulang webhook ini untuk mengambil task berikutnya.\nLoop berhenti otomatis hanya bila:\n- tidak ada task terbuka (`backlog`/`ready`/`in_progress`) sama sekali, atau\n- token/kuota AI habis.\nMasih ada task tapi tak bisa diambil (runner sibuk): 02 menunggu 2 menit lalu mencoba lagi, tidak berhenti.\nError upstream 5xx / timeout provider AI = sementara (08 tidak menghentikan otomasi).\nSaat berhenti, workflow 02–06 di-unpublish (bot 07 tetap aktif) dan notifikasi dikirim ke Telegram.\n\nMulai/resume loop: `make start` atau `make resume`.\nTidak ada jadwal per jam agar tidak terjadi trigger ganda saat loop aktif.\n\nWebhook: `POST /webhook/umkm/orchestrate`",
+        "height": 300,
+        "width": 520,
+        "color": 4
+      },
+      "id": "9a510b47-7041-44cb-ad9e-91995995d8c5",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "25daeb7e-3868-4307-b6c5-ab6eee6f03e0",
+      "name": "Jalankan Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "umkm/orchestrate",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "40465f8c-5146-4df1-98ab-3e875778bb0f",
+      "name": "Webhook Orchestrator",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        360
+      ],
+      "webhookId": "eecf9a69-3af8-49fc-888e-c6a1bea3b74d"
+    },
+    {
+      "parameters": {
+        "command": "cd \"$UMKM_REPO_DIR\" && mkdir -p .n8n && ( flock -n 9 || exit 76 ) 9>.n8n/runner.lock"
+      },
+      "id": "2c348235-d032-48b2-911a-cd0e2b566676",
+      "name": "Probe Loop",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        280,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Cegah rantai loop ganda: exit 76 bila Dev Runner masih berjalan."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "runner-busy",
+              "leftValue": "={{ Number($json.exitCode) === 76 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1bea891d-c548-48d7-80af-cbeba44e03d2",
+      "name": "Runner Sibuk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        540,
+        360
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "dce6a0b9-a1cb-493f-b0b7-62e9a5a62781",
+      "name": "Loop Sudah Jalan",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        800,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"context.get\", project: \"saas-umkm\" }) }}",
+        "options": {}
+      },
+      "id": "1af6bb57-5de7-4c43-a7e9-b153240c11f5",
+      "name": "Ambil Konteks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst ctx = $input.first().json || {};\nconst task = ctx.next_task || null;\nconst counts = ctx.open_counts || {};\nconst open = Number(counts.backlog || 0) + Number(counts.ready || 0) + Number(counts.in_progress || 0);\n\nif (!task || !task.id) {\n  return [{ json: { hasTask: false, stopReason: open > 0 ? 'stuck' : 'done', openCounts: counts, contextText: 'Tidak ada task yang bisa dikerjakan.' } }];\n}\n\nconst lines = [];\nlines.push('PROYEK: ' + ((ctx.project && ctx.project.name) || 'SaaS UMKM'));\nif (ctx.project && ctx.project.vision) lines.push('VISI: ' + ctx.project.vision);\nlines.push('');\nlines.push('ROADMAP:');\nfor (const p of (ctx.phases || [])) {\n  lines.push('- Fase ' + p.seq + ' [' + p.status + ' ' + p.progress + '%] ' + p.title + ' — ' + (p.goal || ''));\n}\nlines.push('');\nlines.push('TASK: ' + task.key + ' — ' + task.title);\nlines.push('Tipe: ' + task.type + ' | Prioritas: ' + task.priority + ' | Status: ' + task.status);\nif (task.phase_title) lines.push('Fase: ' + task.phase_seq + ' — ' + task.phase_title);\nif (task.description) lines.push('Deskripsi: ' + task.description);\nif (task.acceptance_criteria) lines.push('Acceptance criteria: ' + JSON.stringify(task.acceptance_criteria));\nlines.push('');\nlines.push('MEMORI TERBARU:');\nfor (const m of (ctx.recent_memories || [])) {\n  lines.push('- [' + m.kind + '] ' + (m.title || '(tanpa judul)') + ': ' + String(m.excerpt || '').slice(0, 300));\n}\nlines.push('');\nlines.push('DOKUMEN TERSEDIA:');\nfor (const d of (ctx.documents || [])) {\n  lines.push('- ' + d.path + ' (' + d.chars + ' karakter)');\n}\n\nreturn [{ json: { hasTask: true, task: task, contextText: lines.join('\\n') } }];\n"
+      },
+      "id": "2dacda0e-cbae-4979-8cb5-29536b0f7f82",
+      "name": "Siapkan Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-task",
+              "leftValue": "={{ $json.hasTask }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c277901d-d7a4-4234-8c58-daaaa621d974",
+      "name": "Ada Task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Konteks proyek dan task yang harus direncanakan:\n\n{{ $json.contextText }}\n\nBuat rencana implementasi yang bisa langsung dieksekusi developer.\nBalas HANYA JSON valid tanpa markdown fence, dengan bentuk:\n{\n  \"summary\": \"ringkasan 2-3 kalimat\",\n  \"approach\": \"pendekatan teknis singkat\",\n  \"steps\": [{\"title\": \"langkah\", \"detail\": \"cara\", \"files\": [\"path/file.ts\"]}],\n  \"acceptance_criteria\": [\"kriteria terukur\"],\n  \"risks\": [\"risiko dan mitigasi\"],\n  \"subtasks\": [{\"title\": \"subtask\", \"detail\": \"detail\", \"type\": \"feature\", \"priority\": 2, \"estimate_hours\": 4}],\n  \"memory_notes\": [\"keputusan atau insight yang layak disimpan\"]\n}\n\nAturan: maksimal 8 subtask, prioritaskan vertical slice yang bisa dites, dan sebutkan file konkret bila memungkinkan.",
+        "options": {
+          "systemMessage": "Kamu adalah tech lead untuk produk SaaS UMKM Indonesia.\nStack utama: Next.js + TypeScript, Prisma, PostgreSQL, Redis/BullMQ, Docker, Midtrans.\nFokus pada MVP yang bisa dirilis cepat, aman untuk data keuangan, dan mudah dipakai pemilik UMKM.\nSelalu pertimbangkan multi-tenant, audit trail, idempotensi pembayaran, dan test.\nJangan mengarang credential atau hasil pengujian. Tandai asumsi secara eksplisit.\nJawab dalam Bahasa Indonesia."
+        }
+      },
+      "id": "68e1af76-ea32-40b8-891b-ed8d366c8f15",
+      "name": "AI Tech Lead",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1060,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "mode": "id",
+          "value": "scratch/glm-5.3"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "5c0f888e-82c6-4e80-aeda-114917d8308b",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1060,
+        480
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "9routerLocal0001",
+          "name": "9Router Local"
+        }
+      },
+      "notes": "9router lokal (OpenAI-compatible)."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst item = $input.first().json || {};\nconst raw = String(item.output || item.text || '').trim();\nconst err = item.error ? String(item.error.message || item.error) : '';\nconst text = (err + ' ' + raw).toLowerCase();\n\n// Provider sering membungkus 401/429 dengan \"reset after 1m 12s\" — itu rate limit sementara,\n// bukan kuota habis; jangan hentikan otomasi untuk kasus ini.\nconst transient = /concurrency_limit|maksimal \\d+ stream|tunggu respons sebelumnya|reset (after|in)\\s*(?:\\d+\\s*[smhd]\\s*)+|upstream did not send response headers|service unavailable|bad gateway|gateway timeout|econnreset|etimedout|socket hang up|eai_again|enotfound|\\b50[234]\\b/.test(text);\n\n// Kuota/kredensial habis tetap harus berhenti (ditangani 08), jangan retry selamanya.\nconst quota = /free_daily_cap_exceeded|budget exceeded|budget_exceeded|max budget|insufficient[_ ]?quota|exceeded your current quota|quota (habis|exceeded|terlampaui)|insufficient (balance|funds|credits?)|out of credits?|invalid[_ ]?api[_ ]?key|authentication_error|payment required|\\b(401|402)\\b/.test(text);\n\nif (!raw && quota && !transient) {\n  throw new Error('Kuota/kredensial AI habis: ' + (err || raw).slice(0, 500));\n}\n\nreturn [{ json: {\n  ok: Boolean(raw),\n  retry: !raw && (!quota || transient),\n  error: err.slice(0, 500)\n} }];\n"
+      },
+      "id": "79168e29-8f0a-43bf-9d5e-98f837a1d490",
+      "name": "AI Berhasil?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "id": "4fc6b60c-a1bc-46fe-b2ec-52bc2eef707b",
+      "name": "Tunggu Retry AI",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        80
+      ],
+      "notes": "Error API model (bukan kuota): tunggu lalu ulangi siklus, jangan hentikan loop."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_ORCHESTRATE_URL || \"http://localhost:5678/webhook/umkm/orchestrate\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "18a2c6fb-0944-4107-9089-0911fd34c692",
+      "name": "Coba Lagi Orchestrator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Retry otomatis setelah error API model sementara."
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Output AI dibawa node \"AI Tech Lead\"; \"AI Berhasil?\" hanya meneruskan status ok/retry/error.\n// Baca langsung dari AI Tech Lead agar isi rencana tidak hilang.\nconst ai = $('AI Tech Lead').first().json || {};\nconst item = $input.first().json || {};\nconst raw = String(ai.output || ai.text || item.output || item.text || '');\nlet plan = null;\n\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\nif (start >= 0 && end > start) {\n  try {\n    plan = JSON.parse(raw.slice(start, end + 1));\n  } catch (error) {\n    plan = null;\n  }\n}\n\nif (!plan || typeof plan !== 'object' || Array.isArray(plan)) {\n  plan = { summary: raw.trim(), steps: [], acceptance_criteria: [], risks: [], subtasks: [], memory_notes: [] };\n}\n// Output AI kosong/error ditangani node \"AI Berhasil?\" sebelum parse (retry), bukan di sini.\nif (!Array.isArray(plan.steps)) plan.steps = [];\nif (!Array.isArray(plan.subtasks)) plan.subtasks = [];\nif (!Array.isArray(plan.memory_notes)) plan.memory_notes = [];\nif (!Array.isArray(plan.risks)) plan.risks = [];\nif (!Array.isArray(plan.acceptance_criteria)) plan.acceptance_criteria = [];\n\nreturn [{ json: { plan: plan, raw: raw } }];\n"
+      },
+      "id": "cfacc1bf-0433-4be3-a5d1-e827b1e5a745",
+      "name": "Parse Rencana",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst ctx = $('Siapkan Prompt').first().json;\nconst plan = $input.first().json.plan;\nconst task = ctx.task;\nconst NUL = String.fromCharCode(0);\n\nfunction clean(value) {\n  if (typeof value === 'string') return value.split(NUL).join('');\n  if (Array.isArray(value)) return value.map(clean);\n  if (value && typeof value === 'object') {\n    const out = {};\n    for (const key of Object.keys(value)) out[key] = clean(value[key]);\n    return out;\n  }\n  return value;\n}\n\nconst items = [];\n\nitems.push({ json: { label: 'spec', body: clean({\n  action: 'memory.save',\n  project: 'saas-umkm',\n  kind: 'spec',\n  title: 'Spec ' + task.key + ': ' + task.title,\n  content: JSON.stringify(plan, null, 2),\n  tags: ['spec', 'phase-' + (task.phase_seq == null ? 'na' : task.phase_seq)],\n  task_key: task.key,\n  source: 'n8n:dev-orchestrator',\n  metadata: { plan_summary: plan.summary || '' }\n}) } });\n\nitems.push({ json: { label: 'status', body: clean({\n  action: 'task.update',\n  project: 'saas-umkm',\n  key: task.key,\n  status: 'in_progress',\n  result: {\n    ...(task.result || {}),\n    plan_summary: plan.summary || '',\n    steps: (plan.steps || []).length,\n    gate_attempts: Number((task.result && task.result.gate_attempts) || 0),\n    started_at: new Date().toISOString()\n  }\n}) } });\n\nconst allowedTypes = ['feature', 'bug', 'chore', 'research', 'docs', 'test', 'spike'];\nfunction safeType(value) {\n  const type = String(value || '').trim().toLowerCase();\n  return allowedTypes.includes(type) ? type : 'feature';\n}\n\n(plan.subtasks || []).slice(0, 8).forEach(function (subtask, index) {\n  if (!subtask || typeof subtask !== 'object') return;\n  items.push({ json: { label: 'subtask-' + (index + 1), body: clean({\n    action: 'task.create',\n    project: 'saas-umkm',\n    key: task.key + '.' + (index + 1),\n    phase_id: task.phase_id,\n    title: subtask.title || ('Subtask ' + (index + 1) + ' ' + task.key),\n    description: subtask.detail || subtask.description || '',\n    type: safeType(subtask.type),\n    priority: Math.min(Math.max(Number(subtask.priority) || 3, 1), 5),\n    estimate_hours: Number(subtask.estimate_hours) || null,\n    status: 'backlog',\n    acceptance_criteria: subtask.acceptance_criteria || []\n  }) } });\n});\n\n(plan.memory_notes || []).slice(0, 5).forEach(function (note, index) {\n  items.push({ json: { label: 'note-' + (index + 1), body: clean({\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'note',\n    title: 'Catatan ' + task.key + ' #' + (index + 1),\n    content: String(note),\n    tags: ['plan'],\n    task_key: task.key,\n    source: 'n8n:dev-orchestrator'\n  }) } });\n});\n\nreturn items;\n"
+      },
+      "id": "ec163dc3-cd25-4e0e-89f3-9a3cb031731f",
+      "name": "Susun Tulisan Memori",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "b51497f5-4c73-4b39-bae6-9583e4383fbc",
+      "name": "Tulis ke Memori",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst writes = $input.all().map(function (item) { return item.json || {}; });\nconst ok = writes.filter(function (row) { return row.ok === true; }).length;\nconst ctx = $('Siapkan Prompt').first().json;\nconst task = ctx.task || {};\n\nreturn [{ json: {\n  ok: ok === writes.length,\n  task: task.key || null,\n  task_title: task.title || null,\n  writes_total: writes.length,\n  writes_ok: ok,\n  message: 'Spec disimpan, task dipindah ke in_progress, subtask dibuat.'\n} }];\n"
+      },
+      "id": "01a6817c-4d3a-4c79-9f90-1c5950fde7d0",
+      "name": "Ringkasan Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=Orchestrator selesai.\\nTask: {{ $json.task }} — {{ $json.task_title }}\\nTulisan: {{ $json.writes_ok }}/{{ $json.writes_total }}",
+        "additionalFields": {}
+      },
+      "id": "79404563-41f7-432a-9bb9-7c34cb02d1d6",
+      "name": "Notifikasi Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2360,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Notifikasi Telegram. Kegagalan kirim (mis. DNS EAI_AGAIN) tidak boleh menghentikan loop."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_DEV_RUN_URL || \"http://localhost:5678/webhook/umkm/dev/run\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "525b36be-e37e-4a35-9326-846c23d0c3fb",
+      "name": "Picu Dev Runner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        220
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Picu 06 Dev Runner secara async setelah spec/plan tersimpan."
+    },
+    {
+      "parameters": {},
+      "id": "d0726a34-cba9-4726-9ddd-0f608419480f",
+      "name": "Tidak Ada Task",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "stuck",
+              "leftValue": "={{ $('Siapkan Prompt').first().json.stopReason === \"stuck\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a4d59b80-2e9f-4710-b339-2b23cb6385c5",
+      "name": "Masih Ada Task Terbuka?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 120,
+        "unit": "seconds"
+      },
+      "id": "b0211560-c919-4f86-8996-36c8a45f6c9f",
+      "name": "Tunggu & Coba Lagi",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        760
+      ],
+      "notes": "Task terbuka tapi tidak bisa diambil (mis. semua in_progress terkunci runner). Coba lagi, jangan hentikan loop."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_ORCHESTRATE_URL || \"http://localhost:5678/webhook/umkm/orchestrate\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "794a8ce5-a33d-4dd0-8ebd-8e0d361a288d",
+      "name": "Coba Lagi Setelah Jeda",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        760
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Cek ulang setelah jeda; loop tidak dihentikan hanya karena runner masih sibuk."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"event.log\", project: \"saas-umkm\", type: \"automation.completed\", payload: { reason: \"no_open_tasks\", workflow: \"02-dev-orchestrator\" } }) }}",
+        "options": {}
+      },
+      "id": "9f2ecfc7-4d2d-42a0-add2-c5b0db2c28bd",
+      "name": "Catat Selesai",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        560
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=✅ Loop otomasi selesai: tidak ada task terbuka (backlog/ready/in_progress).\n\nWorkflow 02–06 dihentikan otomatis (bot tetap aktif). Task berstatus review/blocked tetap tersimpan untuk diperiksa manusia.\n\nKirim /resume di Telegram atau jalankan make resume untuk memulai loop lagi.",
+        "additionalFields": {}
+      },
+      "id": "89bf26d6-6041-4ed5-8bab-b7082605b4fe",
+      "name": "Notifikasi Selesai",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        560
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "for id in Ne2mN5r9BqoqOFPz jhzg2tTxvunu1NSJ uPEvhn8MivTTXQ7u FlR50KDO97aK7yXp vscFAQhZbFSiUEde; do timeout 60 n8n unpublish:workflow --id=$id 2>&1 || exit 1; done",
+        "executeOnce": true
+      },
+      "id": "d26fd01c-b33d-4a48-8e16-08a9124e7fc2",
+      "name": "Hentikan Otomasi",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Hentikan otomasi 02–06 saat tidak ada task terbuka; bot 07 tetap aktif."
+    }
+  ],
+  "connections": {
+    "Jalankan Manual": {
+      "main": [
+        [
+          {
+            "node": "Ambil Konteks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Orchestrator": {
+      "main": [
+        [
+          {
+            "node": "Probe Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probe Loop": {
+      "main": [
+        [
+          {
+            "node": "Runner Sibuk?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runner Sibuk?": {
+      "main": [
+        [
+          {
+            "node": "Loop Sudah Jalan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ambil Konteks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil Konteks": {
+      "main": [
+        [
+          {
+            "node": "Siapkan Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siapkan Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ada Task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ada Task?": {
+      "main": [
+        [
+          {
+            "node": "AI Tech Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tidak Ada Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tidak Ada Task": {
+      "main": [
+        [
+          {
+            "node": "Masih Ada Task Terbuka?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Masih Ada Task Terbuka?": {
+      "main": [
+        [
+          {
+            "node": "Tunggu & Coba Lagi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Catat Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu & Coba Lagi": {
+      "main": [
+        [
+          {
+            "node": "Coba Lagi Setelah Jeda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catat Selesai": {
+      "main": [
+        [
+          {
+            "node": "Notifikasi Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notifikasi Selesai": {
+      "main": [
+        [
+          {
+            "node": "Hentikan Otomasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Tech Lead": {
+      "main": [
+        [
+          {
+            "node": "AI Berhasil?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Berhasil?": {
+      "main": [
+        [
+          {
+            "node": "Parse Rencana",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Retry AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Retry AI": {
+      "main": [
+        [
+          {
+            "node": "Coba Lagi Orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Tech Lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Rencana": {
+      "main": [
+        [
+          {
+            "node": "Susun Tulisan Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Tulisan Memori": {
+      "main": [
+        [
+          {
+            "node": "Tulis ke Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tulis ke Memori": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ringkasan Run": {
+      "main": [
+        [
+          {
+            "node": "Notifikasi Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notifikasi Telegram": {
+      "main": [
+        [
+          {
+            "node": "Picu Dev Runner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta",
+    "errorWorkflow": "QuotaStop0800001"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "Ne2mN5r9BqoqOFPz"
+}

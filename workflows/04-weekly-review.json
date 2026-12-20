@@ -1,0 +1,309 @@
+{
+  "name": "04 - Weekly Review",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Review Per Jam\nSetiap 1 jam: analisis statistik 1 jam terakhir, tulis retro,\nsesuaikan progres/status fase, dan tambahkan task baru.\n\nTask baru diberi key `WK-YYYYMMDD-n` agar mudah dilacak.\nAuto-stop via workflow 08 saat kuota habis.",
+        "height": 240,
+        "width": 440,
+        "color": 4
+      },
+      "id": "e13f6668-c7fb-4812-95aa-1151d1d96a45",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a9acfb7b-9d1c-44ca-9f35-762dd7da6cf7",
+      "name": "Jalankan Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 20
+            }
+          ]
+        }
+      },
+      "id": "7f0c9753-3b9b-42e2-ad91-8de760e5fb37",
+      "name": "Jadwal 1 Jam",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: \"stats.get\", project: \"saas-umkm\", window_hours: 1 }) }}",
+        "options": {}
+      },
+      "id": "d57ea06c-7510-43c7-a734-3a7d3a04f179",
+      "name": "Ambil Statistik",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst stats = $input.first().json || {};\nreturn [{ json: {\n  prompt: 'Statistik 1 jam terakhir (JSON):\\n' + JSON.stringify(stats)\n} }];\n"
+      },
+      "id": "243fc5b9-3060-4336-a3d6-1217a5349c20",
+      "name": "Susun Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Lakukan review progres 1 jam terakhir proyek dari data ini:\n\n{{ $json.prompt }}\n\nBalas HANYA JSON valid tanpa markdown fence:\n{\n  \"summary\": \"ringkasan 1 jam terakhir\",\n  \"wins\": [\"pencapaian\"],\n  \"risks\": [\"risiko\"],\n  \"focus_next_week\": [\"fokus berikutnya\"],\n  \"phase_updates\": [{\"phase_seq\": 0, \"status\": \"active\", \"progress\": 20, \"goal\": \"opsional\"}],\n  \"new_tasks\": [{\"title\": \"task\", \"description\": \"detail\", \"type\": \"feature\", \"priority\": 2, \"phase_seq\": 0, \"estimate_hours\": 4, \"acceptance_criteria\": [\"kriteria\"]}]\n}\n\nAturan: status fase salah satu dari planned/active/done/blocked/paused. Maksimal 10 task baru. Jangan menduplikasi task yang sudah ada.",
+        "options": {
+          "systemMessage": "Kamu engineering manager untuk SaaS UMKM.\nLakukan review progres per jam berbasis data: capai target, risiko, blocker, dan rencana berikutnya.\nJangan mengarang angka. Gunakan hanya data yang diberikan.\nJawab dalam Bahasa Indonesia."
+        }
+      },
+      "id": "34be405b-63c0-4861-9461-63cff85a1614",
+      "name": "AI Review Mingguan",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        800,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "model": {
+          "mode": "id",
+          "value": "scratch/glm-5.3"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "649006f9-cc77-4dbc-82a5-6d9c04dd7264",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        460
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "9routerLocal0001",
+          "name": "9Router Local"
+        }
+      },
+      "notes": "9router lokal (OpenAI-compatible)."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rawItem = $input.first().json || {};\nconst raw = String(rawItem.output || rawItem.text || '');\nconst stats = $('Ambil Statistik').first().json || {};\nconst NUL = String.fromCharCode(0);\n\nfunction clean(value) {\n  if (typeof value === 'string') return value.split(NUL).join('');\n  if (Array.isArray(value)) return value.map(clean);\n  if (value && typeof value === 'object') {\n    const out = {};\n    for (const key of Object.keys(value)) out[key] = clean(value[key]);\n    return out;\n  }\n  return value;\n}\n\nlet review = null;\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\nif (start >= 0 && end > start) {\n  try { review = JSON.parse(raw.slice(start, end + 1)); } catch (error) { review = null; }\n}\nif (!review || typeof review !== 'object' || Array.isArray(review)) {\n  review = { summary: raw.trim(), wins: [], risks: [], focus_next_week: [], phase_updates: [], new_tasks: [] };\n}\nif (!Array.isArray(review.phase_updates)) review.phase_updates = [];\nif (!Array.isArray(review.new_tasks)) review.new_tasks = [];\n\nconst date = new Date().toISOString().slice(0, 10);\nconst stamp = date.replace(/-/g, '');\nconst items = [];\nconst allowedStatus = ['planned', 'active', 'done', 'blocked', 'paused'];\nfunction safeStatus(value) {\n  const status = String(value || '').trim().toLowerCase();\n  return allowedStatus.includes(status) ? status : null;\n}\nconst allowedTypes = ['feature', 'bug', 'chore', 'research', 'docs', 'test', 'spike'];\nfunction safeType(value) {\n  const type = String(value || '').trim().toLowerCase();\n  return allowedTypes.includes(type) ? type : 'feature';\n}\n\nitems.push({ json: { label: 'retro', body: clean({\n  action: 'memory.save',\n  project: 'saas-umkm',\n  kind: 'retro',\n  title: 'Review Per Jam ' + date,\n  content: JSON.stringify(review, null, 2),\n  tags: ['retro', 'weekly'],\n  source: 'n8n:weekly-review',\n  metadata: {\n    window_hours: 1,\n    done: (stats.done_in_window || []).length,\n    blocked: (stats.blocked || []).length\n  }\n}) } });\n\n(review.phase_updates || []).slice(0, 8).forEach(function (change, index) {\n  if (!change || typeof change !== 'object' || change.phase_seq == null) return;\n  const body = { action: 'phase.update', project: 'saas-umkm', phase_seq: Number(change.phase_seq) };\n  const status = safeStatus(change.status);\n  if (status) body.status = status;\n  if (change.progress != null) body.progress = Math.min(100, Math.max(0, Number(change.progress) || 0));\n  if (change.goal) body.goal = String(change.goal);\n  items.push({ json: { label: 'phase-' + change.phase_seq, body: clean(body) } });\n});\n\n(review.new_tasks || []).slice(0, 10).forEach(function (task, index) {\n  if (!task || typeof task !== 'object' || !task.title) return;\n  const body = {\n    action: 'task.create',\n    project: 'saas-umkm',\n    key: 'WK-' + stamp + '-' + (index + 1),\n    title: String(task.title),\n    description: String(task.description || ''),\n    type: safeType(task.type),\n    priority: Math.min(Math.max(Number(task.priority) || 3, 1), 5),\n    status: 'backlog',\n    acceptance_criteria: task.acceptance_criteria || []\n  };\n  if (task.phase_seq != null) body.phase_seq = Number(task.phase_seq);\n  if (task.estimate_hours != null) body.estimate_hours = Number(task.estimate_hours);\n  items.push({ json: { label: 'task-' + (index + 1), body: clean(body) } });\n});\n\nreturn items;\n"
+      },
+      "id": "eee5a747-46ac-4087-897a-223ff70f9920",
+      "name": "Susun Tulisan Memori",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.UMKM_MEMORY_URL || \"http://localhost:5678/webhook/umkm/api\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "f7acaf34-4eda-46e2-8c76-32b75f3b277b",
+      "name": "Tulis ke Memori",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst writes = $input.all().map(function (item) { return item.json || {}; });\nconst ok = writes.filter(function (row) { return row.ok === true; }).length;\nreturn [{ json: {\n  ok: ok === writes.length,\n  writes_total: writes.length,\n  writes_ok: ok,\n  message: 'Review per jam tersimpan: retro, perubahan fase, dan task baru.'\n} }];\n"
+      },
+      "id": "e91a7024-9fbf-4e90-83fe-e2881a9ff710",
+      "name": "Ringkasan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "08721b23-97ea-4baa-8447-ec6557fadf00",
+      "name": "Notifikasi Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "7lhHChoTE0ZrW61p",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Notifikasi Telegram."
+    }
+  ],
+  "connections": {
+    "Jalankan Manual": {
+      "main": [
+        [
+          {
+            "node": "Ambil Statistik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jadwal 1 Jam": {
+      "main": [
+        [
+          {
+            "node": "Ambil Statistik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil Statistik": {
+      "main": [
+        [
+          {
+            "node": "Susun Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Review Mingguan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Review Mingguan",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Review Mingguan": {
+      "main": [
+        [
+          {
+            "node": "Susun Tulisan Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Tulisan Memori": {
+      "main": [
+        [
+          {
+            "node": "Tulis ke Memori",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tulis ke Memori": {
+      "main": [
+        [
+          {
+            "node": "Ringkasan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ringkasan": {
+      "main": [
+        [
+          {
+            "node": "Notifikasi Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta",
+    "errorWorkflow": "QuotaStop0800001"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "uPEvhn8MivTTXQ7u"
+}
