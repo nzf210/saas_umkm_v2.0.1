@@ -8,7 +8,7 @@
         "width": 520,
         "color": 4
       },
-      "id": "2a901b88-d4d0-4eee-a9dc-b11ae845bc81",
+      "id": "6f5e9be9-edcb-4ee7-ad80-e6b6c3b5b5f9",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -24,7 +24,7 @@
         ],
         "additionalFields": {}
       },
-      "id": "dae5561d-ee5d-4864-b547-04f7a18370cc",
+      "id": "11398118-4b16-41f1-ab0f-760a30893465",
       "name": "Telegram Trigger",
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.5,
@@ -32,7 +32,7 @@
         0,
         380
       ],
-      "webhookId": "bc29743d-7e1f-460e-b137-7c80f632b417",
+      "webhookId": "056c1d0c-59e4-41a0-a7fd-ad3187d1e2dd",
       "credentials": {
         "telegramApi": {
           "id": "7lhHChoTE0ZrW61p",
@@ -45,7 +45,7 @@
       "parameters": {
         "jsCode": "\nconst update = $input.first().json || {};\nconst message = update.message || update.edited_message || {};\nconst chat = message.chat || {};\nconst from = message.from || {};\n\nconst chatId = chat.id !== undefined && chat.id !== null ? String(chat.id) : '';\nconst text = String(message.text || '').trim();\n\nconst allowedList = String($env.TELEGRAM_CHAT_ID || '')\n  .split(',')\n  .map(function (value) { return value.trim(); })\n  .filter(Boolean);\n\nlet allowed = true;\nlet denyReason = '';\nif (!allowedList.length) {\n  allowed = false;\n  denyReason = 'Bot belum dikonfigurasi: isi TELEGRAM_CHAT_ID di .env lalu restart n8n.';\n} else if (!chatId || !allowedList.includes(chatId)) {\n  allowed = false;\n  denyReason = 'Chat ini tidak diizinkan mengakses bot.';\n}\n\nlet cmd = '';\nlet args = '';\nlet hint = '';\n\nif (text.charAt(0) === '/') {\n  const firstSpace = text.search(/\\s/);\n  const head = firstSpace < 0 ? text : text.slice(0, firstSpace);\n  args = firstSpace < 0 ? '' : text.slice(firstSpace + 1).trim();\n  const raw = head.slice(1).split('@')[0].toLowerCase();\n  const aliases = {\n    start: 'start', mulai: 'start',\n    resume: 'resume', lanjutkan: 'resume',\n    stop: 'stop', hentikan: 'stop', pause: 'stop',\n    next: 'next', lanjut: 'next', task: 'next',\n    progress: 'progress', progres: 'progress', status: 'progress',\n    roadmap: 'roadmap', peta: 'roadmap',\n    stats: 'stats', statistik: 'stats',\n    search: 'search', cari: 'search',\n    ask: 'ask', tanya: 'ask', ai: 'ask'\n  };\n  cmd = aliases[raw] || 'help';\n  if (!aliases[raw]) hint = 'Perintah /' + raw + ' tidak dikenal.';\n} else if (text) {\n  cmd = 'ask';\n  args = text;\n} else {\n  cmd = 'help';\n  hint = 'Kirim perintah teks, contoh /next atau /help.';\n}\n\nif ((cmd === 'search' || cmd === 'ask') && !args) {\n  hint = cmd === 'search'\n    ? 'Gunakan: /search <kata kunci>'\n    : 'Gunakan: /ask <pertanyaan> atau kirim teks biasa.';\n  cmd = 'help';\n}\n\nreturn [{ json: {\n  chatId: chatId,\n  allowed: allowed,\n  denyReason: denyReason,\n  cmd: cmd,\n  args: args,\n  hint: hint,\n  fromName: from.username || from.first_name || null\n} }];\n"
       },
-      "id": "653ffd3e-80cf-4ecf-b1a1-f31b194dcc18",
+      "id": "94961ace-67bc-464d-a0f8-be03a504495f",
       "name": "Parse Pesan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -79,7 +79,7 @@
         },
         "options": {}
       },
-      "id": "dfdfd398-2fb6-41c8-a012-4377695095c2",
+      "id": "98a9fcc4-7f8b-4d16-a4be-da5258f9bf79",
       "name": "Diizinkan?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -92,7 +92,7 @@
       "parameters": {
         "jsCode": "\nconst input = $input.first().json || {};\nreturn [{ json: { chatId: input.chatId, replyText: '⛔ ' + (input.denyReason || 'Akses ditolak.') } }];\n"
       },
-      "id": "ed004566-cfd1-419a-8d5f-a874b0cd49ab",
+      "id": "a29e3d0c-8da1-4028-abbd-9d9114a3b5a4",
       "name": "Tolak Akses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -198,7 +198,7 @@
           "renameFallbackOutput": "Perintah Data"
         }
       },
-      "id": "3db3a0e0-0668-47e7-a944-f178dc8821e7",
+      "id": "7d6b7600-276f-4131-aafb-c316430c2328",
       "name": "Route Perintah",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
@@ -211,7 +211,7 @@
       "parameters": {
         "jsCode": "\nconst input = $input.first().json || {};\nconst lines = [];\nif (input.hint) lines.push(input.hint, '');\nlines.push(\n  'Bot Project Memory SaaS UMKM',\n  '',\n  'Kendali loop:',\n  '/start - mulai/lanjutkan loop otonom (02 → 06 → 02)',\n  '/resume - aktifkan 02-06 lalu mulai loop lagi',\n  '/stop - hentikan otomasi 02-06 (bot, 01 & 08 tetap aktif)',\n  '',\n  'Perintah:',\n  '/progress - progres proyek: sedang dikerjakan, blocked, selesai, standup terakhir',\n  '/next - task berikutnya',\n  '/roadmap - ringkasan fase dan progress',\n  '/stats - statistik 7 hari terakhir',\n  '/search <kata kunci> - cari memori dan dokumen',\n  '/ask <pertanyaan> - tanya AI dengan konteks proyek',\n  '/help - bantuan ini',\n  '',\n  'Kirim teks biasa untuk bertanya ke AI.'\n);\nreturn [{ json: {\n  chatId: input.chatId,\n  replyText: lines.join('\\n').slice(0, 3900)\n} }];\n"
       },
-      "id": "0b0cb45f-ceaa-4816-856d-77a146e2cf2a",
+      "id": "2145b35f-9374-4712-a9a3-9bc7296f3a08",
       "name": "Format Bantuan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -229,7 +229,7 @@
         "jsonBody": "={{ JSON.stringify({ action: \"stats.get\", project: \"saas-umkm\", window_days: 14 }) }}",
         "options": {}
       },
-      "id": "b0fcb2f6-8b87-4c6d-a391-94d048100e4c",
+      "id": "5dabd632-ff53-4dd9-aeb7-0009a6e68bc2",
       "name": "Ambil Progres",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -247,7 +247,7 @@
         "jsonBody": "={{ JSON.stringify({ action: \"memory.search\", project: \"saas-umkm\", query: $('Parse Pesan').first().json.args, limit: 6 }) }}",
         "options": {}
       },
-      "id": "fe765a86-363c-482e-bf3a-f102620214f8",
+      "id": "e3c55185-e235-48df-abca-f5bd1d7b5e77",
       "name": "Cari Konteks AI",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -260,7 +260,7 @@
       "parameters": {
         "jsCode": "\nconst question = String($('Parse Pesan').first().json.args || '');\nconst res = $input.first().json || {};\nconst items = Array.isArray(res.items) ? res.items : [];\nconst stats = $('Ambil Progres').first().json || {};\n\nconst lines = [];\nlines.push('Pertanyaan pengguna: ' + question);\nlines.push('');\nif (stats && stats.ok) {\n  const byStatus = stats.tasks_by_status || {};\n  lines.push('Ringkasan progres proyek saat ini:');\n  lines.push('- Status task: ' + Object.keys(byStatus).map(function (k) { return k + '=' + byStatus[k]; }).join(', '));\n  const active = stats.in_progress || [];\n  if (active.length) lines.push('- Sedang dikerjakan: ' + active.map(function (t) { return t.key + ' ' + t.title; }).join('; '));\n  const next = stats.next_tasks || [];\n  if (next.length) lines.push('- Berikutnya: ' + next.slice(0, 5).map(function (t) { return t.key + ' ' + t.title + ' (' + t.status + ')'; }).join('; '));\n  if (stats.last_standup) {\n    lines.push('- Standup terakhir: ' + String(stats.last_standup).slice(0, 500));\n  } else {\n    lines.push('- Belum ada standup tercatat.');\n  }\n  lines.push('');\n}\nif (items.length) {\n  lines.push('Konteks dari Project Memory:');\n  let index = 0;\n  for (const item of items.slice(0, 6)) {\n    index++;\n    const source = item.origin === 'document' ? item.source : (item.kind || 'memory');\n    lines.push(index + '. [' + source + '] ' + (item.title || '') );\n    lines.push(String(item.content || '').slice(0, 900));\n    lines.push('');\n  }\n} else {\n  lines.push('Tidak ada konteks yang cocok di Project Memory.');\n}\nlines.push('Jawab ringkas dalam Bahasa Indonesia. Sebutkan sumber bila memakai konteks. Jika informasi tidak ada di konteks, katakan tidak tahu.');\n\nreturn [{ json: { prompt: lines.join('\\n') } }];\n"
       },
-      "id": "c635e609-a45a-45ac-ada8-65dda7cc245f",
+      "id": "20afce8a-0a27-469c-ab11-a3151cd94e89",
       "name": "Susun Prompt AI",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -277,7 +277,7 @@
           "systemMessage": "Kamu asisten project manager untuk proyek SaaS UMKM.\nGunakan hanya konteks Project Memory yang diberikan. Jangan mengarang angka, task, atau keputusan.\nJawab ringkas dalam Bahasa Indonesia, maksimal 12 baris, tanpa markdown rumit."
         }
       },
-      "id": "1d09b5ee-3549-4f0a-9f1e-433a84036cec",
+      "id": "fde17fc3-323a-43b2-a2eb-2fbeccb15348",
       "name": "AI Asisten",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
@@ -299,7 +299,7 @@
           "temperature": 0.2
         }
       },
-      "id": "6f7aca34-622c-47ed-a364-4ebd6124941b",
+      "id": "f202c69c-898b-4a04-a595-d317639dbe87",
       "name": "OpenAI Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.2,
@@ -319,7 +319,7 @@
       "parameters": {
         "jsCode": "\nconst chatId = $('Parse Pesan').first().json.chatId;\nconst item = $input.first().json || {};\nconst reply = String(item.output || item.text || '').trim() || '(tidak ada jawaban)';\nreturn [{ json: { chatId: chatId, replyText: reply.slice(0, 3900) } }];\n"
       },
-      "id": "15c43f3d-b83c-432d-8b85-1dc0b2b750d6",
+      "id": "55306163-beaf-42f8-a567-6c7ed13bf407",
       "name": "Format Jawaban AI",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -332,7 +332,7 @@
       "parameters": {
         "jsCode": "\nconst input = $input.first().json || {};\nconst cmd = input.cmd;\nlet body = null;\n\nif (cmd === 'next') {\n  body = { action: 'task.next', project: 'saas-umkm' };\n} else if (cmd === 'progress') {\n  body = { action: 'stats.get', project: 'saas-umkm', window_days: 14 };\n} else if (cmd === 'roadmap') {\n  body = { action: 'roadmap.get', project: 'saas-umkm' };\n} else if (cmd === 'stats') {\n  body = { action: 'stats.get', project: 'saas-umkm', window_days: 7 };\n} else if (cmd === 'search') {\n  body = { action: 'memory.search', project: 'saas-umkm', query: input.args, limit: 6 };\n}\n\nreturn [{ json: { chatId: input.chatId, action: body ? body.action : null, cmd: input.cmd, body: body } }];\n"
       },
-      "id": "8667a737-ebad-4a6f-91f5-726bb5dac16c",
+      "id": "1fa47d4a-9fc1-4913-a9c1-1d119e49d3ca",
       "name": "Siapkan Permintaan API",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -366,7 +366,7 @@
         },
         "options": {}
       },
-      "id": "b0c57655-b24b-4e04-8717-b65232d18662",
+      "id": "5c1df101-19e5-4225-a64b-f7341e066c1d",
       "name": "Ada Body API?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -384,7 +384,7 @@
         "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {}
       },
-      "id": "72f6bf37-1a59-4c61-97e3-0fa7c39301aa",
+      "id": "c08478c1-525b-4100-a1cd-d1426bbc2f99",
       "name": "Panggil Memory API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -397,7 +397,7 @@
       "parameters": {
         "jsCode": "\nconst req = $('Siapkan Permintaan API').first().json || {};\nconst res = $input.first().json || {};\nconst action = req.action === 'stats.get' && req.cmd === 'progress' ? 'progress' : (req.action || '');\nconst lines = [];\n\nfunction clip(value, max) {\n  const text = String(value === null || value === undefined ? '' : value).replace(/\\s+/g, ' ').trim();\n  return text.length > max ? text.slice(0, max - 1) + '…' : text;\n}\n\nif (action === 'task.next') {\n  const task = res.task;\n  if (!task) {\n    lines.push('Tidak ada task terbuka.');\n  } else {\n    lines.push('Task berikutnya: ' + task.key);\n    lines.push(task.title || '');\n    lines.push('Status: ' + (task.status || '-') + ' | Prioritas: ' + (task.priority || '-'));\n    if (task.phase_title) lines.push('Fase ' + task.phase_seq + ': ' + task.phase_title);\n    if (task.description) lines.push('', clip(task.description, 600));\n  }\n} else if (action === 'roadmap.get') {\n  const stats = res.stats || {};\n  lines.push('Roadmap SaaS UMKM');\n  lines.push('Total: ' + (stats.tasks_total || 0) + ' task | done: ' + (stats.tasks_done || 0) + ' | aktif: ' + (stats.tasks_active || 0) + ' | blocked: ' + (stats.tasks_blocked || 0));\n  lines.push('');\n  for (const phase of (res.phases || [])) {\n    const tasks = phase.tasks || [];\n    const done = tasks.filter(function (t) { return t.status === 'done'; }).length;\n    lines.push('F' + phase.seq + ' ' + phase.title + ' — ' + (phase.progress || 0) + '% (' + done + '/' + tasks.length + ')');\n  }\n} else if (action === 'progress') {\n  const byStatus = res.tasks_by_status || {};\n  const project = res.project || {};\n  lines.push('Progres proyek: ' + (project.name || 'saas-umkm'));\n  lines.push('Task: ' + Object.keys(byStatus).map(function (k) { return k + '=' + byStatus[k]; }).join(', '));\n  const active = res.in_progress || [];\n  lines.push('Sedang dikerjakan (' + active.length + '):');\n  if (!active.length) lines.push('- (tidak ada)');\n  for (const t of active.slice(0, 10)) lines.push('- ' + t.key + ' ' + t.title + ' (F' + t.phase_seq + ', P' + t.priority + ')');\n  const blocked = res.blocked || [];\n  if (blocked.length) {\n    lines.push('Blocked (' + blocked.length + '):');\n    for (const t of blocked.slice(0, 10)) lines.push('- ' + t.key + ' ' + t.title + (t.result ? ' — ' + clip(t.result, 120) : ''));\n  }\n  const done = res.done_in_window || [];\n  lines.push('Selesai ' + (res.window_days || 14) + ' hari: ' + done.length);\n  for (const t of done.slice(0, 5)) lines.push('- ' + t.key + ' ' + t.title);\n  const next = res.next_tasks || [];\n  if (next.length) {\n    lines.push('Berikutnya:');\n    for (const t of next.slice(0, 5)) lines.push('- ' + t.key + ' ' + t.title + ' (' + t.status + ')');\n  }\n  if (res.last_standup) lines.push('Standup terakhir:', clip(res.last_standup, 600));\n  else lines.push('Belum ada standup tercatat.');\n} else if (action === 'stats.get') {\n  const byStatus = res.tasks_by_status || {};\n  lines.push('Statistik 7 hari terakhir');\n  lines.push('Status task: ' + Object.keys(byStatus).map(function (k) { return k + '=' + byStatus[k]; }).join(', '));\n  lines.push('Selesai 7 hari: ' + ((res.done_in_window || []).length));\n  lines.push('Sedang dikerjakan: ' + ((res.in_progress || []).length) + ' | Blocked: ' + ((res.blocked || []).length));\n  const next = res.next_tasks || [];\n  if (next.length) {\n    lines.push('', 'Berikutnya:');\n    for (const t of next.slice(0, 5)) lines.push('- ' + t.key + ' ' + t.title + ' (' + t.status + ')');\n  }\n} else if (action === 'memory.search') {\n  const items = res.items || [];\n  lines.push('Hasil pencarian: \"' + (res.query || req.body && req.body.query || '') + '\"');\n  if (!items.length) {\n    lines.push('Tidak ada hasil.');\n  } else {\n    let index = 0;\n    for (const item of items.slice(0, 6)) {\n      index++;\n      const source = item.origin === 'document' ? item.source : (item.kind || 'memory');\n      lines.push('', index + '. [' + source + '] ' + (item.title || item.source || 'Tanpa judul'));\n      lines.push('   ' + clip(item.content || '', 260));\n    }\n  }\n} else {\n  lines.push(clip(JSON.stringify(res), 3500));\n}\n\nif (res && res.ok === false) {\n  lines.unshift('Permintaan gagal: ' + (res.error || 'unknown_error'), '');\n}\n\nreturn [{ json: {\n  chatId: req.chatId,\n  replyText: lines.join('\\n').slice(0, 3900)\n} }];\n"
       },
-      "id": "5029745d-4771-43fb-962e-de9391be4087",
+      "id": "bb326d5a-1f92-420e-a26a-de990356f8bb",
       "name": "Format Hasil API",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -410,7 +410,7 @@
       "parameters": {
         "jsCode": "\nconst input = $input.first().json || {};\nconst cmd = input.cmd;\nconst chatId = input.chatId;\n\n// /start = mulai loop; /resume = publish 02-06 dulu lalu mulai; /stop = unpublish 02-06.\nconst ids = ['Ne2mN5r9BqoqOFPz','jhzg2tTxvunu1NSJ','uPEvhn8MivTTXQ7u','FlR50KDO97aK7yXp','vscFAQhZbFSiUEde'];\nconst orchestrate = $env.UMKM_ORCHESTRATE_URL || 'http://localhost:5678/webhook/umkm/orchestrate';\nconst kick = 'node -e \\'fetch(process.env.ORCH_URL,{method:\"POST\",headers:{\"content-type\":\"application/json\"},body:\"{}\"}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\\'';\n\nlet command;\nlet replyText;\nif (cmd === 'stop') {\n  command = 'for id in ' + ids.join(' ') + '; do timeout 60 n8n unpublish:workflow --id=$id 2>&1 || exit 1; done';\n  replyText = '⏹️ Otomasi 02-06 dihentikan. Bot, 01 & 08 tetap aktif. Kirim /start untuk melanjutkan.';\n} else {\n  // /start dan /resume sama: publish 02-06 (idempoten) lalu mulai loop.\n  command = 'for id in ' + ids.join(' ') + '; do timeout 60 n8n publish:workflow --id=$id 2>&1 || exit 1; done; sleep 5; ORCH_URL=\"' + orchestrate + '\" ' + kick;\n  replyText = '▶️ 02-06 aktif, loop dimulai. 02 mengambil task berikutnya dan memicu 06.';\n}\n\nreturn [{ json: { chatId: chatId, command: command, replyText: replyText } }];\n"
       },
-      "id": "feea1f8f-97e9-4165-aaef-6586da192f32",
+      "id": "9a7fce88-f7e1-4b75-a562-b325f8df40aa",
       "name": "Kendali Loop",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -424,7 +424,7 @@
         "command": "={{ $json.command }}",
         "executeOnce": true
       },
-      "id": "54373b7e-400b-48b7-99d6-bab2ee45d4fe",
+      "id": "80b16b3c-a4e1-4878-a243-858254559728",
       "name": "Jalankan Kendali",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -439,7 +439,7 @@
       "parameters": {
         "jsCode": "\nconst run = $input.first().json || {};\nconst plan = $('Kendali Loop').first().json || {};\nconst exitCode = Number(run.exitCode == null ? 1 : run.exitCode);\nconst replyText = (exitCode === 0)\n  ? plan.replyText\n  : '⚠️ Perintah gagal (exit=' + exitCode + '):\\n' + String(run.stderr || run.stdout || run.error || '').slice(-600);\n\nreturn [{ json: { chatId: plan.chatId, replyText: replyText } }];\n"
       },
-      "id": "4eb6fc8c-9d4d-4011-8933-b281d1609335",
+      "id": "93508bb8-fe54-49d6-a790-e16d189d1691",
       "name": "Format Kendali",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -452,7 +452,7 @@
       "parameters": {
         "jsCode": "\nconst input = $input.first().json || {};\nconst LIMIT = 3900;\nlet text = String(input.replyText == null ? '' : input.replyText) || '(tidak ada balasan)';\n\n// Node Telegram memakai parse_mode default Markdown (legacy). Teks dari AI/memori\n// bisa memuat '_', '*', '`', '[' tanpa pasangan -> \"can't parse entities\".\n// Escape agar dikirim sebagai teks biasa.\ntext = text.replace(/[_*\\`\\[]/g, '\\\\$&');\n\nconst chars = Array.from(text);\nif (chars.length > LIMIT) {\n  text = chars.slice(0, LIMIT).join('');\n  // Jangan biarkan backslash escape menggantung di akhir (dipotong batas panjang).\n  const trailing = /\\\\+$/.exec(text);\n  if (trailing && trailing[0].length % 2 === 1) text = text.slice(0, -1);\n}\n\nreturn [{ json: { chatId: input.chatId, replyText: text } }];\n"
       },
-      "id": "2fdf8b63-3a7b-42e1-8331-0025b5da3e08",
+      "id": "154b4dcb-cbe4-494c-a2b7-b3a73204e1e3",
       "name": "Sanitasi Balasan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -469,7 +469,7 @@
         "text": "={{ $json.replyText }}",
         "additionalFields": {}
       },
-      "id": "65d25121-42c2-418e-9aee-521f1b60d11c",
+      "id": "626445d1-2c32-4a8c-a32b-23044f2c43cf",
       "name": "Balas Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

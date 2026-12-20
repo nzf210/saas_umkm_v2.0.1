@@ -8,7 +8,7 @@
         "width": 520,
         "color": 4
       },
-      "id": "9a510b47-7041-44cb-ad9e-91995995d8c5",
+      "id": "6f5e9be9-edcb-4ee7-ad80-e6b6c3b5b5f9",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -19,7 +19,7 @@
     },
     {
       "parameters": {},
-      "id": "25daeb7e-3868-4307-b6c5-ab6eee6f03e0",
+      "id": "3c59f87f-c05a-401d-ae7e-8635d6648148",
       "name": "Jalankan Manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -35,7 +35,7 @@
         "responseMode": "onReceived",
         "options": {}
       },
-      "id": "40465f8c-5146-4df1-98ab-3e875778bb0f",
+      "id": "4fc30e87-fa5b-4f96-abe2-fa0b6c5e26a1",
       "name": "Webhook Orchestrator",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -43,13 +43,13 @@
         0,
         360
       ],
-      "webhookId": "eecf9a69-3af8-49fc-888e-c6a1bea3b74d"
+      "webhookId": "45d1328e-01c9-4317-ac45-805b1f0ebbc7"
     },
     {
       "parameters": {
         "command": "cd \"$UMKM_REPO_DIR\" && mkdir -p .n8n && ( flock -n 9 || exit 76 ) 9>.n8n/runner.lock"
       },
-      "id": "2c348235-d032-48b2-911a-cd0e2b566676",
+      "id": "c2a8e6b5-b40f-42da-accd-6822ed73eba0",
       "name": "Probe Loop",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -85,7 +85,7 @@
         },
         "options": {}
       },
-      "id": "1bea891d-c548-48d7-80af-cbeba44e03d2",
+      "id": "3427a8ec-74e7-461e-a0e2-a9ed5d7c017d",
       "name": "Runner Sibuk?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -96,7 +96,7 @@
     },
     {
       "parameters": {},
-      "id": "dce6a0b9-a1cb-493f-b0b7-62e9a5a62781",
+      "id": "7cbe02f2-b9cd-48a2-a5c5-4c09e0b1ede2",
       "name": "Loop Sudah Jalan",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -114,7 +114,7 @@
         "jsonBody": "={{ JSON.stringify({ action: \"context.get\", project: \"saas-umkm\" }) }}",
         "options": {}
       },
-      "id": "1af6bb57-5de7-4c43-a7e9-b153240c11f5",
+      "id": "6a2bf169-b913-48a1-a71c-87f4410b0f24",
       "name": "Ambil Konteks",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -127,7 +127,7 @@
       "parameters": {
         "jsCode": "\nconst ctx = $input.first().json || {};\nconst task = ctx.next_task || null;\nconst counts = ctx.open_counts || {};\nconst open = Number(counts.backlog || 0) + Number(counts.ready || 0) + Number(counts.in_progress || 0);\n\nif (!task || !task.id) {\n  return [{ json: { hasTask: false, stopReason: open > 0 ? 'stuck' : 'done', openCounts: counts, contextText: 'Tidak ada task yang bisa dikerjakan.' } }];\n}\n\nconst lines = [];\nlines.push('PROYEK: ' + ((ctx.project && ctx.project.name) || 'SaaS UMKM'));\nif (ctx.project && ctx.project.vision) lines.push('VISI: ' + ctx.project.vision);\nlines.push('');\nlines.push('ROADMAP:');\nfor (const p of (ctx.phases || [])) {\n  lines.push('- Fase ' + p.seq + ' [' + p.status + ' ' + p.progress + '%] ' + p.title + ' — ' + (p.goal || ''));\n}\nlines.push('');\nlines.push('TASK: ' + task.key + ' — ' + task.title);\nlines.push('Tipe: ' + task.type + ' | Prioritas: ' + task.priority + ' | Status: ' + task.status);\nif (task.phase_title) lines.push('Fase: ' + task.phase_seq + ' — ' + task.phase_title);\nif (task.description) lines.push('Deskripsi: ' + task.description);\nif (task.acceptance_criteria) lines.push('Acceptance criteria: ' + JSON.stringify(task.acceptance_criteria));\nlines.push('');\nlines.push('MEMORI TERBARU:');\nfor (const m of (ctx.recent_memories || [])) {\n  lines.push('- [' + m.kind + '] ' + (m.title || '(tanpa judul)') + ': ' + String(m.excerpt || '').slice(0, 300));\n}\nlines.push('');\nlines.push('DOKUMEN TERSEDIA:');\nfor (const d of (ctx.documents || [])) {\n  lines.push('- ' + d.path + ' (' + d.chars + ' karakter)');\n}\n\nreturn [{ json: { hasTask: true, task: task, contextText: lines.join('\\n') } }];\n"
       },
-      "id": "2dacda0e-cbae-4979-8cb5-29536b0f7f82",
+      "id": "a5a9647a-c09d-4605-ad39-d2500fa13622",
       "name": "Siapkan Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -161,7 +161,7 @@
         },
         "options": {}
       },
-      "id": "c277901d-d7a4-4234-8c58-daaaa621d974",
+      "id": "e9ad2143-e00c-4bf4-ac2e-c5bc8b9141b1",
       "name": "Ada Task?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -178,7 +178,7 @@
           "systemMessage": "Kamu adalah tech lead untuk produk SaaS UMKM Indonesia.\nStack utama: Next.js + TypeScript, Prisma, PostgreSQL, Redis/BullMQ, Docker, Midtrans.\nFokus pada MVP yang bisa dirilis cepat, aman untuk data keuangan, dan mudah dipakai pemilik UMKM.\nSelalu pertimbangkan multi-tenant, audit trail, idempotensi pembayaran, dan test.\nJangan mengarang credential atau hasil pengujian. Tandai asumsi secara eksplisit.\nJawab dalam Bahasa Indonesia."
         }
       },
-      "id": "68e1af76-ea32-40b8-891b-ed8d366c8f15",
+      "id": "7a0c936f-31be-4add-ab49-c6453e0a5181",
       "name": "AI Tech Lead",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
@@ -201,7 +201,7 @@
           "temperature": 0.2
         }
       },
-      "id": "5c0f888e-82c6-4e80-aeda-114917d8308b",
+      "id": "f202c69c-898b-4a04-a595-d317639dbe87",
       "name": "OpenAI Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.2,
@@ -221,7 +221,7 @@
       "parameters": {
         "jsCode": "\nconst item = $input.first().json || {};\nconst raw = String(item.output || item.text || '').trim();\nconst err = item.error ? String(item.error.message || item.error) : '';\nconst text = (err + ' ' + raw).toLowerCase();\n\n// Provider sering membungkus 401/429 dengan \"reset after 1m 12s\" — itu rate limit sementara,\n// bukan kuota habis; jangan hentikan otomasi untuk kasus ini.\nconst transient = /concurrency_limit|maksimal \\d+ stream|tunggu respons sebelumnya|reset (after|in)\\s*(?:\\d+\\s*[smhd]\\s*)+|upstream did not send response headers|service unavailable|bad gateway|gateway timeout|econnreset|etimedout|socket hang up|eai_again|enotfound|\\b50[234]\\b/.test(text);\n\n// Kuota/kredensial habis tetap harus berhenti (ditangani 08), jangan retry selamanya.\nconst quota = /free_daily_cap_exceeded|budget exceeded|budget_exceeded|max budget|insufficient[_ ]?quota|exceeded your current quota|quota (habis|exceeded|terlampaui)|insufficient (balance|funds|credits?)|out of credits?|invalid[_ ]?api[_ ]?key|authentication_error|payment required|\\b(401|402)\\b/.test(text);\n\nif (!raw && quota && !transient) {\n  throw new Error('Kuota/kredensial AI habis: ' + (err || raw).slice(0, 500));\n}\n\nreturn [{ json: {\n  ok: Boolean(raw),\n  retry: !raw && (!quota || transient),\n  error: err.slice(0, 500)\n} }];\n"
       },
-      "id": "79168e29-8f0a-43bf-9d5e-98f837a1d490",
+      "id": "fb24c12f-e91d-47eb-a318-bb17b76aa50c",
       "name": "AI Berhasil?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -236,7 +236,7 @@
         "amount": 60,
         "unit": "seconds"
       },
-      "id": "4fc6b60c-a1bc-46fe-b2ec-52bc2eef707b",
+      "id": "cfcc3930-162a-4a5c-a315-a7cf9ce56f38",
       "name": "Tunggu Retry AI",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -257,7 +257,7 @@
           "timeout": 15000
         }
       },
-      "id": "18a2c6fb-0944-4107-9089-0911fd34c692",
+      "id": "3d109133-c322-4323-ab11-c7c1eb594334",
       "name": "Coba Lagi Orchestrator",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -272,7 +272,7 @@
       "parameters": {
         "jsCode": "\n// Output AI dibawa node \"AI Tech Lead\"; \"AI Berhasil?\" hanya meneruskan status ok/retry/error.\n// Baca langsung dari AI Tech Lead agar isi rencana tidak hilang.\nconst ai = $('AI Tech Lead').first().json || {};\nconst item = $input.first().json || {};\nconst raw = String(ai.output || ai.text || item.output || item.text || '');\nlet plan = null;\n\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\nif (start >= 0 && end > start) {\n  try {\n    plan = JSON.parse(raw.slice(start, end + 1));\n  } catch (error) {\n    plan = null;\n  }\n}\n\nif (!plan || typeof plan !== 'object' || Array.isArray(plan)) {\n  plan = { summary: raw.trim(), steps: [], acceptance_criteria: [], risks: [], subtasks: [], memory_notes: [] };\n}\n// Output AI kosong/error ditangani node \"AI Berhasil?\" sebelum parse (retry), bukan di sini.\nif (!Array.isArray(plan.steps)) plan.steps = [];\nif (!Array.isArray(plan.subtasks)) plan.subtasks = [];\nif (!Array.isArray(plan.memory_notes)) plan.memory_notes = [];\nif (!Array.isArray(plan.risks)) plan.risks = [];\nif (!Array.isArray(plan.acceptance_criteria)) plan.acceptance_criteria = [];\n\nreturn [{ json: { plan: plan, raw: raw } }];\n"
       },
-      "id": "cfacc1bf-0433-4be3-a5d1-e827b1e5a745",
+      "id": "020e4796-dc70-4bf1-aece-8d22ae202f58",
       "name": "Parse Rencana",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -285,7 +285,7 @@
       "parameters": {
         "jsCode": "\nconst ctx = $('Siapkan Prompt').first().json;\nconst plan = $input.first().json.plan;\nconst task = ctx.task;\nconst NUL = String.fromCharCode(0);\n\nfunction clean(value) {\n  if (typeof value === 'string') return value.split(NUL).join('');\n  if (Array.isArray(value)) return value.map(clean);\n  if (value && typeof value === 'object') {\n    const out = {};\n    for (const key of Object.keys(value)) out[key] = clean(value[key]);\n    return out;\n  }\n  return value;\n}\n\nconst items = [];\n\nitems.push({ json: { label: 'spec', body: clean({\n  action: 'memory.save',\n  project: 'saas-umkm',\n  kind: 'spec',\n  title: 'Spec ' + task.key + ': ' + task.title,\n  content: JSON.stringify(plan, null, 2),\n  tags: ['spec', 'phase-' + (task.phase_seq == null ? 'na' : task.phase_seq)],\n  task_key: task.key,\n  source: 'n8n:dev-orchestrator',\n  metadata: { plan_summary: plan.summary || '' }\n}) } });\n\nitems.push({ json: { label: 'status', body: clean({\n  action: 'task.update',\n  project: 'saas-umkm',\n  key: task.key,\n  status: 'in_progress',\n  result: {\n    ...(task.result || {}),\n    plan_summary: plan.summary || '',\n    steps: (plan.steps || []).length,\n    gate_attempts: Number((task.result && task.result.gate_attempts) || 0),\n    started_at: new Date().toISOString()\n  }\n}) } });\n\nconst allowedTypes = ['feature', 'bug', 'chore', 'research', 'docs', 'test', 'spike'];\nfunction safeType(value) {\n  const type = String(value || '').trim().toLowerCase();\n  return allowedTypes.includes(type) ? type : 'feature';\n}\n\n(plan.subtasks || []).slice(0, 8).forEach(function (subtask, index) {\n  if (!subtask || typeof subtask !== 'object') return;\n  items.push({ json: { label: 'subtask-' + (index + 1), body: clean({\n    action: 'task.create',\n    project: 'saas-umkm',\n    key: task.key + '.' + (index + 1),\n    phase_id: task.phase_id,\n    title: subtask.title || ('Subtask ' + (index + 1) + ' ' + task.key),\n    description: subtask.detail || subtask.description || '',\n    type: safeType(subtask.type),\n    priority: Math.min(Math.max(Number(subtask.priority) || 3, 1), 5),\n    estimate_hours: Number(subtask.estimate_hours) || null,\n    status: 'backlog',\n    acceptance_criteria: subtask.acceptance_criteria || []\n  }) } });\n});\n\n(plan.memory_notes || []).slice(0, 5).forEach(function (note, index) {\n  items.push({ json: { label: 'note-' + (index + 1), body: clean({\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'note',\n    title: 'Catatan ' + task.key + ' #' + (index + 1),\n    content: String(note),\n    tags: ['plan'],\n    task_key: task.key,\n    source: 'n8n:dev-orchestrator'\n  }) } });\n});\n\nreturn items;\n"
       },
-      "id": "ec163dc3-cd25-4e0e-89f3-9a3cb031731f",
+      "id": "00a676cd-a2e4-4e5f-a45b-7118b3133d04",
       "name": "Susun Tulisan Memori",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -303,7 +303,7 @@
         "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {}
       },
-      "id": "b51497f5-4c73-4b39-bae6-9583e4383fbc",
+      "id": "b7bb1aa6-fc20-4bea-ad97-8f1499d8e5cd",
       "name": "Tulis ke Memori",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -316,7 +316,7 @@
       "parameters": {
         "jsCode": "\nconst writes = $input.all().map(function (item) { return item.json || {}; });\nconst ok = writes.filter(function (row) { return row.ok === true; }).length;\nconst ctx = $('Siapkan Prompt').first().json;\nconst task = ctx.task || {};\n\nreturn [{ json: {\n  ok: ok === writes.length,\n  task: task.key || null,\n  task_title: task.title || null,\n  writes_total: writes.length,\n  writes_ok: ok,\n  message: 'Spec disimpan, task dipindah ke in_progress, subtask dibuat.'\n} }];\n"
       },
-      "id": "01a6817c-4d3a-4c79-9f90-1c5950fde7d0",
+      "id": "cd98df03-f0c5-40c2-a43d-b2856e3bfcdd",
       "name": "Ringkasan Run",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -331,7 +331,7 @@
         "text": "=Orchestrator selesai.\\nTask: {{ $json.task }} — {{ $json.task_title }}\\nTulisan: {{ $json.writes_ok }}/{{ $json.writes_total }}",
         "additionalFields": {}
       },
-      "id": "79404563-41f7-432a-9bb9-7c34cb02d1d6",
+      "id": "07e90b74-8dc6-471d-a165-150bc87b0328",
       "name": "Notifikasi Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -359,7 +359,7 @@
           "timeout": 15000
         }
       },
-      "id": "525b36be-e37e-4a35-9326-846c23d0c3fb",
+      "id": "37a623bf-d4ec-4c1a-a2da-6ba2dc1e051a",
       "name": "Picu Dev Runner",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -372,7 +372,7 @@
     },
     {
       "parameters": {},
-      "id": "d0726a34-cba9-4726-9ddd-0f608419480f",
+      "id": "b91d08df-c143-47f3-aef2-56d51db25a12",
       "name": "Tidak Ada Task",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -406,7 +406,7 @@
         },
         "options": {}
       },
-      "id": "a4d59b80-2e9f-4710-b339-2b23cb6385c5",
+      "id": "fb2a0af4-d908-4cf7-acb4-6d9bf18aed87",
       "name": "Masih Ada Task Terbuka?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -421,7 +421,7 @@
         "amount": 120,
         "unit": "seconds"
       },
-      "id": "b0211560-c919-4f86-8996-36c8a45f6c9f",
+      "id": "b0010b6c-b8d3-4cd3-af6d-680f555efd6d",
       "name": "Tunggu & Coba Lagi",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -442,7 +442,7 @@
           "timeout": 15000
         }
       },
-      "id": "794a8ce5-a33d-4dd0-8ebd-8e0d361a288d",
+      "id": "9c37b9f8-5f85-4369-afc7-1b2e48af05b5",
       "name": "Coba Lagi Setelah Jeda",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -462,7 +462,7 @@
         "jsonBody": "={{ JSON.stringify({ action: \"event.log\", project: \"saas-umkm\", type: \"automation.completed\", payload: { reason: \"no_open_tasks\", workflow: \"02-dev-orchestrator\" } }) }}",
         "options": {}
       },
-      "id": "9f2ecfc7-4d2d-42a0-add2-c5b0db2c28bd",
+      "id": "5f7e2f08-ef05-42c1-a7bc-275d9e5c5a20",
       "name": "Catat Selesai",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -478,7 +478,7 @@
         "text": "=✅ Loop otomasi selesai: tidak ada task terbuka (backlog/ready/in_progress).\n\nWorkflow 02–06 dihentikan otomatis (bot tetap aktif). Task berstatus review/blocked tetap tersimpan untuk diperiksa manusia.\n\nKirim /resume di Telegram atau jalankan make resume untuk memulai loop lagi.",
         "additionalFields": {}
       },
-      "id": "89bf26d6-6041-4ed5-8bab-b7082605b4fe",
+      "id": "2a0abf60-e4c5-4566-a3de-d0baf4533afa",
       "name": "Notifikasi Selesai",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -499,7 +499,7 @@
         "command": "for id in Ne2mN5r9BqoqOFPz jhzg2tTxvunu1NSJ uPEvhn8MivTTXQ7u FlR50KDO97aK7yXp vscFAQhZbFSiUEde; do timeout 60 n8n unpublish:workflow --id=$id 2>&1 || exit 1; done",
         "executeOnce": true
       },
-      "id": "d26fd01c-b33d-4a48-8e16-08a9124e7fc2",
+      "id": "5bd69f75-ac59-4b8d-a10a-3c19403e8a55",
       "name": "Hentikan Otomasi",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,

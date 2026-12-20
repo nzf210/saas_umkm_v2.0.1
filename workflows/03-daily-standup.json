@@ -8,7 +8,7 @@
         "width": 440,
         "color": 4
       },
-      "id": "835631df-1353-4e59-b614-aea014a0db4e",
+      "id": "6f5e9be9-edcb-4ee7-ad80-e6b6c3b5b5f9",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -19,7 +19,7 @@
     },
     {
       "parameters": {},
-      "id": "bcc35edb-c816-4aec-b90a-72626546eea2",
+      "id": "3c59f87f-c05a-401d-ae7e-8635d6648148",
       "name": "Jalankan Manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -40,7 +40,7 @@
           ]
         }
       },
-      "id": "80668fd7-e544-4d29-8508-b3488b76a073",
+      "id": "b1cad630-27bf-49a8-a155-5333663e54ee",
       "name": "Jadwal 1 Jam",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -58,7 +58,7 @@
         "jsonBody": "={{ JSON.stringify({ action: \"stats.get\", project: \"saas-umkm\", window_hours: 1 }) }}",
         "options": {}
       },
-      "id": "dca7908b-0341-43d6-9f6f-39e6e30d1313",
+      "id": "ea0cdea4-e5ab-4d8d-aa28-f992f34577f1",
       "name": "Ambil Statistik",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -71,7 +71,7 @@
       "parameters": {
         "jsCode": "\nconst stats = $input.first().json || {};\nconst lines = [];\nlines.push('Tanggal: ' + new Date().toISOString().slice(0, 10));\nlines.push('Statistik proyek dalam 1 jam terakhir (JSON):');\nlines.push(JSON.stringify(stats));\nreturn [{ json: { prompt: lines.join('\\n'), stats: stats } }];\n"
       },
-      "id": "0f866554-f868-4752-aa7d-4977c4592dd5",
+      "id": "6c402322-917d-4e7b-a3c6-5296ba2fc89c",
       "name": "Susun Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -88,7 +88,7 @@
           "systemMessage": "Kamu project manager teknik untuk SaaS UMKM.\nTulis ringkasan progres per jam dalam Bahasa Indonesia yang ringkas dan faktual.\nJangan mengarang angka atau task yang tidak ada di data.\nGunakan heading markdown: Selesai, Sedang dikerjakan, Blocker, Fokus berikutnya, Risiko."
         }
       },
-      "id": "3be237c8-fa02-4195-b96c-1d75bcb9d6a5",
+      "id": "4efcf440-506a-420c-a751-c42a01c0b45e",
       "name": "AI Standup",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
@@ -110,7 +110,7 @@
           "temperature": 0.3
         }
       },
-      "id": "d6b05cf5-6a68-4624-a0bc-874f55f38dcc",
+      "id": "f202c69c-898b-4a04-a595-d317639dbe87",
       "name": "OpenAI Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.2,
@@ -130,7 +130,7 @@
       "parameters": {
         "jsCode": "\nconst out = $input.first().json || {};\nconst text = String(out.output || out.text || '').trim();\nconst stats = $('Ambil Statistik').first().json || {};\nconst date = new Date().toISOString().slice(0, 10);\nconst content = text || 'Standup tidak menghasilkan teks.';\n\nreturn [{ json: {\n  date: date,\n  content: content,\n  body: {\n    action: 'memory.save',\n    project: 'saas-umkm',\n    kind: 'standup',\n    title: 'Standup ' + date,\n    content: content,\n    tags: ['standup'],\n    source: 'n8n:daily-standup',\n    metadata: {\n      window_hours: 1,\n      done: (stats.done_in_window || []).length,\n      in_progress: (stats.in_progress || []).length,\n      blocked: (stats.blocked || []).length\n    }\n  }\n} }];\n"
       },
-      "id": "8a885334-95d2-46b0-8373-1abb57399514",
+      "id": "32fdfaf6-86df-4ec2-ad96-9fb0b264ab65",
       "name": "Siapkan Memori",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -148,7 +148,7 @@
         "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {}
       },
-      "id": "40d65b61-870f-4ec8-a1e7-5e757680cbac",
+      "id": "646b9cf5-3413-47d3-ae90-38dda038e48b",
       "name": "Simpan Standup",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -161,7 +161,7 @@
       "parameters": {
         "jsCode": "\nconst saved = $input.first().json || {};\nreturn [{ json: {\n  ok: saved.ok === true,\n  memory_id: saved.memory_id || null,\n  message: 'Ringkasan per jam tersimpan di memori proyek.'\n} }];\n"
       },
-      "id": "c65c7959-56da-4b7c-a19d-3c6c8fe9451a",
+      "id": "0e3b4c95-30dc-44d4-aea8-83b63fff4f8d",
       "name": "Ringkasan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -176,7 +176,7 @@
         "text": "={{ $json.message }}",
         "additionalFields": {}
       },
-      "id": "9d13ec58-59a1-4799-bc13-d359acb61d29",
+      "id": "07e90b74-8dc6-471d-a165-150bc87b0328",
       "name": "Notifikasi Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

@@ -8,7 +8,7 @@
         "width": 460,
         "color": 4
       },
-      "id": "e0ff09c9-7e56-469c-845f-23628bb337fe",
+      "id": "6f5e9be9-edcb-4ee7-ad80-e6b6c3b5b5f9",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -24,7 +24,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "2d16f88e-5c72-4d0c-baf1-2da473fc4ded",
+      "id": "bed2fdbd-6d25-4f22-a30a-e0a53225132b",
       "name": "Memory API",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -32,14 +32,14 @@
         0,
         340
       ],
-      "webhookId": "dfd54f33-fe8a-4863-b719-2c37b91165f7",
+      "webhookId": "e50b2548-9294-470c-a62e-5fe1cbd4dec8",
       "notes": "Endpoint tunggal untuk semua aksi project memory."
     },
     {
       "parameters": {
         "jsCode": "\nconst input = $input.first().json;\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst action = String(body.action || '').trim();\n\nconst actions = {\n  'memory.save': 'api_save_memory',\n  'memory.search': 'api_search_memory',\n  'task.next': 'api_next_task',\n  'task.create': 'api_create_task',\n  'task.update': 'api_update_task',\n  'task.list': 'api_list_tasks',\n  'phase.update': 'api_update_phase',\n  'roadmap.get': 'api_roadmap',\n  'doc.save': 'api_save_document',\n  'stats.get': 'api_stats',\n  'context.get': 'api_context',\n  'event.log': 'api_log_event',\n  'health': 'api_health'\n};\n\nconst fn = actions[action];\nif (!fn) {\n  throw new Error('Aksi tidak dikenal: \"' + action + '\". Pilihan: ' + Object.keys(actions).join(', '));\n}\n\nconst payload = Object.assign({}, body);\ndelete payload.action;\nif (!payload.project) payload.project = 'saas-umkm';\n\nconst NUL = String.fromCharCode(0);\nconst literal = JSON.stringify(payload)\n  .split(NUL).join('')\n  .replace(/'/g, \"''\");\n\nreturn [{ json: {\n  action: action,\n  query: 'select umkm.' + fn + \"('\" + literal + \"'::jsonb) as result;\"\n} }];\n"
       },
-      "id": "4087bfea-ecef-4413-8252-f0c6ab230b12",
+      "id": "5aaedc8b-7f0c-4048-a3db-7515dc65b637",
       "name": "Route Aksi",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -54,7 +54,7 @@
         "query": "={{ $json.query }}",
         "options": {}
       },
-      "id": "8ba927c6-db18-45e5-b258-e88f62e0df51",
+      "id": "5c1e89ca-0308-46a1-a44c-8289e55ddc96",
       "name": "Postgres Memory",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.4,
@@ -75,7 +75,7 @@
       "parameters": {
         "jsCode": "\nconst rows = $input.all();\nconst first = rows.length ? rows[0].json : {};\nconst result = first.result !== undefined ? first.result : { ok: false, error: 'empty_result' };\nreturn [{ json: result }];\n"
       },
-      "id": "d43b59af-b932-4b74-a4d3-550dd9e45db1",
+      "id": "00ba432f-402a-41c1-a098-61f56e2118c6",
       "name": "Shape Response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -90,7 +90,7 @@
         "responseBody": "={{ $json }}",
         "options": {}
       },
-      "id": "7c09c921-5306-448c-b7c5-660f31db40aa",
+      "id": "f56690c7-774c-4428-a301-423e2fca4772",
       "name": "Balas JSON",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,17 +38,24 @@ const WORKFLOW_IDS = {
 export const MEMORY_URL =
   '={{ $env.UMKM_MEMORY_URL || "http://localhost:5678/webhook/umkm/api" }}';
 
+// ID node deterministik dari nama agar rebuild tidak menghasilkan diff acak
+// dan webhookId (Telegram/webhook) stabil saat import ulang.
+function stableId(seed) {
+  const h = createHash('sha256').update(seed).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 export function node(name, type, typeVersion, parameters, position, extra = {}) {
   return {
     parameters,
-    id: randomUUID(),
+    id: stableId(`${type}:${name}`),
     name,
     type,
     typeVersion,
     position,
     // Node Webhook/Telegram Trigger wajib punya webhookId agar route produksi (/webhook/...) terdaftar.
     ...((type === 'n8n-nodes-base.webhook' || type === 'n8n-nodes-base.telegramTrigger')
-      ? { webhookId: randomUUID() }
+      ? { webhookId: stableId(`webhook:${type}:${name}`) }
       : {}),
     ...extra,
   };

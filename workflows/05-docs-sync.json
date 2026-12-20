@@ -8,7 +8,7 @@
         "width": 460,
         "color": 4
       },
-      "id": "9328406f-442b-45be-810d-38fbbc5ea091",
+      "id": "6f5e9be9-edcb-4ee7-ad80-e6b6c3b5b5f9",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -19,7 +19,7 @@
     },
     {
       "parameters": {},
-      "id": "69302f0a-bb5d-471f-84e9-fe4bf8bd7aa6",
+      "id": "3c59f87f-c05a-401d-ae7e-8635d6648148",
       "name": "Jalankan Manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -40,7 +40,7 @@
           ]
         }
       },
-      "id": "8f7c71d6-8475-4fc8-8113-c01bb4f221cf",
+      "id": "b1cad630-27bf-49a8-a155-5333663e54ee",
       "name": "Jadwal 1 Jam",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -54,7 +54,7 @@
         "command": "cd \"$UMKM_REPO_DIR\" 2>/dev/null || exit 0\nfor f in README.md $(find docs -type f -name \"*.md\" 2>/dev/null | sort); do\n  [ -f \"$f\" ] || continue\n  echo \"<<<FILE:$f>>>\"\n  cat \"$f\"\n  echo\ndone",
         "executeOnce": true
       },
-      "id": "9aeba880-94fc-4121-b6a9-ef016438128c",
+      "id": "bbcac8c0-75b9-479b-aaaa-dfeebe8a2646",
       "name": "Baca Dokumen Repo",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -69,7 +69,7 @@
       "parameters": {
         "jsCode": "\nconst stdout = String($input.first().json.stdout || '');\nconst parts = stdout.split('<<<FILE:');\nconst docs = [];\n\nfor (let index = 1; index < parts.length; index++) {\n  const part = parts[index];\n  const close = part.indexOf('>>>');\n  if (close < 0) continue;\n  const relativePath = part.slice(0, close).trim();\n  let content = part.slice(close + 3);\n  if (content.charAt(0) === '\\n') content = content.slice(1);\n  content = content.trim();\n  const firstLine = content.split('\\n')[0] || '';\n  const title = firstLine.indexOf('# ') === 0 ? firstLine.slice(2).trim() : relativePath;\n  docs.push({ path: relativePath, title: title, content: content });\n}\n\nconst NUL = String.fromCharCode(0);\nfunction clean(value) { return String(value).split(NUL).join(''); }\n\nconst items = docs.map(function (doc) {\n  return { json: { label: doc.path, body: {\n    action: 'doc.save',\n    project: 'saas-umkm',\n    path: clean(doc.path),\n    title: clean(doc.title),\n    content: clean(doc.content)\n  } } };\n});\n\nitems.push({ json: { label: 'event', body: {\n  action: 'event.log',\n  project: 'saas-umkm',\n  type: 'docs.synced',\n  payload: { count: docs.length }\n} } });\n\nreturn items;\n"
       },
-      "id": "25805bf5-4c9e-4e40-bb82-488276e337a2",
+      "id": "58c364cf-5daf-4c04-a2c9-62ce4a2347fa",
       "name": "Parse Dokumen",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
         "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {}
       },
-      "id": "324bde32-c5fc-478f-abf8-e7a5905df721",
+      "id": "14883ea0-84e4-4784-a31a-11e90e45ec8d",
       "name": "Simpan Dokumen",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -100,7 +100,7 @@
       "parameters": {
         "jsCode": "\nconst results = $input.all().map(function (item) { return item.json || {}; });\nconst saved = results.filter(function (row) { return row.ok === true; }).length;\nreturn [{ json: {\n  ok: saved === results.length,\n  items_processed: results.length,\n  items_saved: saved,\n  docs_synced: Math.max(results.length - 1, 0),\n  message: 'Sinkronisasi dokumen ke Project Memory selesai.'\n} }];\n"
       },
-      "id": "ff7479ac-fc34-413a-b615-2a24352f68f9",
+      "id": "0e3b4c95-30dc-44d4-aea8-83b63fff4f8d",
       "name": "Ringkasan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
